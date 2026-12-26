@@ -1,4 +1,8 @@
 //! Everything about ztt that needs no Wayland, sockets, files, processes or clock.
 #![forbid(unsafe_code)]
 
+pub mod config;
+pub mod history;
 pub mod keys;
+pub mod message;
+pub mod text;
