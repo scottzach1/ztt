@@ -27,7 +27,7 @@ crates/ztt/src/
   engine.rs               transcribe.cpp
   speech.s16              a sentence, to warm up and for the tests
   typist.rs               the virtual keyboard
-  models.rs               finding, downloading and checking files
+  models.rs               listing, downloading and choosing
   programs.rs             the only place that starts programs
   wake.rs                 how threads wake up the main loop
 
@@ -50,7 +50,7 @@ enum Event {
     Config(Client, Result<Config, String>), // read again, for `reload`
     Sound(Take),                            // the first samples
     Recorded(Take, Recorded),               // how much before `stop`, and if by itself
-    Transcribed(Result<String, String>),
+    Transcribed(Result<Transcript, String>),
     Typed(Result<(), String>),
     Loaded(Loaded),                         // the model is warm, or why there is none
     Tick,

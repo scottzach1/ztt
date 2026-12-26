@@ -7,6 +7,7 @@ use std::time::Duration;
 use transcribe_cpp::{
     Backend, CancelToken, Error, Feature, Model, ModelOptions, RunOptions, Session,
 };
+use ztt_core::catalog;
 use ztt_core::config::Device;
 use ztt_core::session::{Loaded, Model as About, Transcript};
 
@@ -120,7 +121,12 @@ fn run(orders: &mpsc::Receiver<Work>, outbox: &Outbox<Message>) {
 fn replace(ready: &mut Option<Ready>, name: &str, device: Device) -> Result<(), String> {
     let path = files::model(name)?;
     if !path.is_file() {
-        return Err(format!("there is no model at {}", path.display()));
+        let advice = catalog::find(name).map(|_| format!(". Run `ztt model get {name}`"));
+        return Err(format!(
+            "there is no model at {}{}",
+            path.display(),
+            advice.unwrap_or_default()
+        ));
     }
     let header = ModelOptions {
         metadata_only: true,

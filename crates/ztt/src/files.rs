@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ztt_core::config::Config;
 
@@ -25,8 +25,11 @@ fn in_home(variable: &str, default: &str) -> Result<PathBuf, String> {
 
 /// `name` has to be one that the config accepts.
 pub fn model(name: &str) -> Result<PathBuf, String> {
-    let file = format!("ztt/models/{name}.gguf");
-    Ok(in_home("XDG_DATA_HOME", ".local/share")?.join(file))
+    Ok(models()?.join(format!("{name}.gguf")))
+}
+
+pub fn models() -> Result<PathBuf, String> {
+    Ok(in_home("XDG_DATA_HOME", ".local/share")?.join("ztt/models"))
 }
 
 fn runtime_dir() -> Result<PathBuf, String> {
@@ -53,12 +56,20 @@ pub fn compositor() -> Result<PathBuf, String> {
     Ok(runtime_dir()?.join(display()?))
 }
 
+pub fn config() -> Result<PathBuf, String> {
+    Ok(in_home("XDG_CONFIG_HOME", ".config")?.join("ztt/config.toml"))
+}
+
+/// Empty if there is no file.
+pub fn read(path: &Path) -> Result<String, String> {
+    match fs::read_to_string(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
+        result => result.map_err(|error| format!("{}: {error}", path.display())),
+    }
+}
+
 /// The defaults if there is no file.
 pub fn read_config() -> Result<Config, String> {
-    let path = in_home("XDG_CONFIG_HOME", ".config")?.join("ztt/config.toml");
-    let text = match fs::read_to_string(&path) {
-        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-        result => result.map_err(|error| format!("{}: {error}", path.display()))?,
-    };
-    Config::parse(&text).map_err(|error| format!("{}: {error}", path.display()))
+    let path = config()?;
+    Config::parse(&read(&path)?).map_err(|error| format!("{}: {error}", path.display()))
 }

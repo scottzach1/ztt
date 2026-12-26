@@ -358,6 +358,77 @@ fn keeps_its_model_if_the_new_one_is_damaged() {
 }
 
 #[test]
+fn switches_to_another_model_and_remembers_it() {
+    let session = Session::new(WORKING);
+    let config = session.folder.join("ztt/config.toml");
+    let models = session.folder.join("ztt/models");
+    // As when all configs are links to one place.
+    let kept = session.folder.join("kept.toml");
+    fs::rename(&config, &kept).unwrap();
+    symlink(&kept, &config).unwrap();
+    symlink(models.join("small.gguf"), models.join("mine.gguf")).unwrap();
+    let list = || String::from_utf8(session.ztt(&["model", "list"]).stdout).unwrap();
+    assert!(list().contains("\n  mine "), "{}", list());
+    assert!(list().contains("\n* small "));
+
+    let output = session.ztt(&["model", "use", "mine"]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(list().contains("\n* mine "));
+    assert_eq!(
+        fs::read_to_string(&kept).unwrap(),
+        "model = \"mine\"\ndevice = \"cpu\"\n"
+    );
+    assert!(config.is_symlink());
+
+    // One that does not work changes nothing.
+    fs::write(models.join("bad.gguf"), "no").unwrap();
+    for name in ["bad", "missing", "../mine"] {
+        assert_eq!(session.ztt(&["model", "use", name]).status.code(), Some(1));
+    }
+    assert!(list().contains("\n* mine "));
+    let status = String::from_utf8(session.ztt(&["status"]).stdout).unwrap();
+    assert!(status.contains("\"model\":\"mine\""), "{status}");
+}
+
+#[test]
+fn a_download_that_is_wrong_leaves_nothing() {
+    let folder = std::env::temp_dir().join(format!("ztt-test-{}-models", std::process::id()));
+    fs::create_dir_all(folder.join("bin")).unwrap();
+    let models = folder.join("ztt/models");
+    let get = |name: &str, error: &str| {
+        let output = ztt(&folder, &["model", "get", name]).output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let printed = String::from_utf8(output.stderr).unwrap();
+        assert!(printed.contains(error), "{printed}");
+    };
+    get("other", "ztt model list");
+    let name = "parakeet-ultra";
+    for (curl, error) in [
+        ("echo \"$*\" >\"$TEST/arguments\"; echo no", "checksum"),
+        ("echo no; exit 22", "failed"),
+    ] {
+        write_program(&folder.join("bin/curl"), curl);
+        get(name, error);
+        // Only the file for the lock.
+        assert_eq!(fs::read_dir(&models).unwrap().count(), 1);
+    }
+    let arguments = fs::read_to_string(folder.join("arguments")).unwrap();
+    assert_eq!(
+        arguments.trim_end(),
+        "--disable --fail --location --proto =https --tlsv1.2 --max-filesize 740363168 \
+         --connect-timeout 20 --speed-limit 1000 --speed-time 30 \
+         https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/\
+         a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q8_0.gguf"
+    );
+    // It could be one that the user made.
+    fs::write(models.join(format!("{name}.gguf")), "mine").unwrap();
+    get(name, "there already");
+    let kept = fs::read_to_string(models.join(format!("{name}.gguf")));
+    assert_eq!(kept.unwrap(), "mine");
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
 fn opens_the_microphone_only_from_start_to_stop() {
     let session = Session::new(WORKING);
     assert_eq!(session.state(), "idle");

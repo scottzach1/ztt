@@ -4,7 +4,7 @@ use std::ffi::OsString;
 
 use ztt_core::message::Command;
 
-use crate::{client, daemon, pick};
+use crate::{client, daemon, models, pick};
 
 const USAGE: &str = "\
 Usage: ztt COMMAND
@@ -18,6 +18,9 @@ Usage: ztt COMMAND
   type [NUMBER]       type one again, or the newest
   copy [NUMBER]       copy one, or the newest
   clear               forget them all
+  model list          the models, with a * for yours
+  model get NAME      download one
+  model use NAME      switch to it, also after a restart
   reload              read the config again, and load the model if it changed
   daemon              the background process, which systemd starts";
 
@@ -68,6 +71,9 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), Failure> {
         ["type"] => Command::Type(None),
         ["type", number] => Command::Type(Some(parse(number)?)),
         ["clear"] => Command::Clear,
+        ["model", "list"] => return Ok(models::list()?),
+        ["model", "get", name] => return Ok(models::get(name)?),
+        ["model", "use", name] => return Ok(models::choose(name)?),
         ["reload"] => Command::Reload,
         _ => return Err(Failure::usage(USAGE)),
     };

@@ -14,11 +14,10 @@ headers of SPIR-V and Vulkan. On Arch:
 ```sh
 sudo pacman -S --needed cmake shaderc spirv-headers vulkan-headers vulkan-icd-loader libpulse libnotify wl-clipboard fuzzel
 dev/install.sh
+ztt model get parakeet-unified-en-0.6b
 ```
 
-The model goes to `~/.local/share/ztt/models/parakeet-unified-en-0.6b.gguf`. Until #13
-downloads it, get it by hand from
-[Hugging Face](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf).
+If ztt already runs without a model, `ztt reload` loads it.
 
 ## Setting it up
 
@@ -71,6 +70,10 @@ Now hold the key, wait a moment for the microphone, speak, and let go.
 - `ztt history` prints your last 50 dictations. They are only in memory, and gone after a
   reboot, a logout or a restart of ztt.
 - `ztt type`, `ztt copy` and `ztt clear` work on them too.
+- `ztt model list` shows other models, for example for other languages. `ztt model get NAME`
+  downloads one, and `ztt model use NAME` switches to it. A GGUF file of your own that
+  transcribe.cpp can read works too, in `~/.local/share/ztt/models/`. Whisper can make up
+  words when nobody speaks.
 - Names and jargon go into `vocabulary`, and what it still gets wrong into `replacements`.
 - Settings go into `~/.config/ztt/config.toml`. They are listed in
   [docs/scope.md](docs/scope.md#config). `ztt reload` reads them again.

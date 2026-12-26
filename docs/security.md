@@ -1,6 +1,6 @@
 # Security
 
-**Status:** implemented up to #10. What later issues add is not.
+**Status:** implemented up to #13. What later issues add is not.
 
 ztt runs as the logged-in user, can switch on the microphone, and can type into any
 window. What it hears can include private conversations and passwords.

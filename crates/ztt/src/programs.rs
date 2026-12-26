@@ -1,6 +1,7 @@
 //! The only place that starts programs. Never a shell, and what was said is never an
 //! argument, because other users could read it there.
 
+use std::fs::File;
 use std::io;
 use std::process::{Child, Command, Stdio};
 
@@ -19,6 +20,18 @@ pub fn parec(microphone: &str) -> io::Result<Child> {
         command.arg(format!("--device={microphone}"));
     }
     command.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()
+}
+
+/// Downloads into `file`, and shows how far it is. It gives up on more than `size` bytes.
+pub fn curl(url: &str, size: u64, file: File) -> io::Result<Child> {
+    let mut command = Command::new("curl");
+    // The first one ignores ~/.curlrc, which could turn off the others.
+    command.args(["--disable", "--fail", "--location", "--proto", "=https"]);
+    command.args(["--tlsv1.2", "--max-filesize", &size.to_string()]);
+    // Not for ever, if nothing comes any more.
+    command.args(["--connect-timeout", "20", "--speed-limit", "1000"]);
+    command.args(["--speed-time", "30", url]);
+    command.stdin(Stdio::null()).stdout(file).spawn()
 }
 
 /// A menu that the user has chosen. It gets the lines and gives back one.

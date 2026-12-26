@@ -144,16 +144,19 @@ code for each family, and CUDA for the GPU.
 | `parakeet-ultra` | 25 | 740 MB | 4.3 % | 6.2 % |
 | `cohere-transcribe-2.0-nano` | 14 | 528 MB | 4.0 % | 6.5 % |
 
-More follow in #13, such as Whisper. The list is part of the program, with an address,
-size, SHA-256 and licence for each.
-A GGUF file that the user puts in the folder can be used by its name.
+`whisper-large-v3-turbo` is there too, for 99 languages and 886 MB. Its errors were not
+measured, and it writes "Thank you." after three seconds of silence. The list is part of
+the program, with an address, size, SHA-256 and licence for each. Each address names a
+revision, so the file behind it cannot change. A GGUF file that the user puts in the folder
+can be used by its name.
 
 Files are in `~/.local/share/ztt/models/`, named after the model. A name is letters,
 digits, `.`, `_` and `-`, and does not start with a dot, so it cannot lead elsewhere.
 
-`ztt model get` runs `curl --fail --location --proto =https --tlsv1.2` in the command and
-not in the daemon. It writes to a temporary file in the same folder, and renames that once
-the checksum is right, so a file that is in use never changes.
+`ztt model get` runs `curl` in the command and not in the daemon, only with HTTPS and up to
+the known size. It writes to a temporary file in the same folder, and renames that once the
+checksum is right, so a file that is in use never changes. A lock allows one download at a
+time.
 
 `ztt model use`, and `reload` if the model or the device changed, go through these steps.
 The command waits for the last, and is refused during a dictation or while another model
@@ -165,7 +168,8 @@ is loading:
 3. If that fails, load the old one again.
 
 Only when the new one works does `ztt model use` change the config: the `model` line above
-the first `[table]`, or a new first line, by writing a new file and renaming it.
+the first `[table]`, or a new first line, by writing a new file and renaming it. It reads the
+config again for this, in case the user changed it meanwhile.
 
 ## Typing
 

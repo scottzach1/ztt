@@ -6,6 +6,7 @@ mod client;
 mod daemon;
 mod engine;
 mod files;
+mod models;
 mod pick;
 mod programs;
 mod recorder;
