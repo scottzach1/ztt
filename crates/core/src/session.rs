@@ -22,6 +22,7 @@ const BETWEEN_TOGGLES: Millis = 300;
 /// Less sound than this before `stop` is an accident.
 const ACCIDENT: Millis = 200;
 const NO_SOUND: Millis = 3_000;
+/// And as long as the recording. A CPU took 6 seconds for 105 of speech.
 const TRANSCRIBING: Millis = 30_000;
 const CANCELLING: Millis = 10_000;
 
@@ -133,6 +134,7 @@ struct Recording {
 #[derive(Debug)]
 struct Waiting {
     take: Take,
+    sound: Millis,
     ended: Option<Notice>,
 }
 
@@ -403,7 +405,8 @@ impl Session {
             work.cancelled = true;
             effects.push(match &mut work.kind {
                 Kind::Transcribing { deadline, .. } => {
-                    *deadline = now + CANCELLING;
+                    // Not sooner, as some models only stop between long pieces.
+                    *deadline = now.max(*deadline) + CANCELLING;
                     Effect::CancelTranscription
                 }
                 Kind::Typing => Effect::CancelTyping,
@@ -459,20 +462,24 @@ impl Session {
             return;
         }
         // Nothing can wait already, because `start` would have refused.
-        self.waiting = Some(Waiting { take, ended });
+        self.waiting = Some(Waiting {
+            take,
+            sound: recorded.sound,
+            ended,
+        });
     }
 
     fn transcribe_next(&mut self, now: Millis, effects: &mut Vec<Effect>) {
         if self.work.is_some() || self.loading.is_some() {
             return;
         }
-        if let Some(Waiting { take, ended }) = self.waiting.take() {
+        if let Some(Waiting { take, sound, ended }) = self.waiting.take() {
             if self.model.is_none() {
                 effects.extend([Effect::Discard(take), Effect::Notify(Notice::NoModel)]);
                 return;
             }
             let kind = Kind::Transcribing {
-                deadline: now + TRANSCRIBING,
+                deadline: now + TRANSCRIBING + sound,
                 ended,
             };
             self.work = Some(Work {

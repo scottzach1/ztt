@@ -335,9 +335,20 @@ fn a_transcription_that_hangs() {
             Effect::Notify(Notice::TookTooLong)
         ]
     );
-    assert_eq!(test.now, start + 30_000);
+    assert_eq!(test.now, start + 31_000, "it was a second long");
     assert_eq!(test.tick(), [Effect::Abort]);
-    assert_eq!(test.now, start + 40_000);
+    assert_eq!(test.now, start + 41_000);
+
+    // Some models cannot stop at once, which is no reason to end the process sooner.
+    let mut test = Test::new();
+    test.dictate(1);
+    let start = test.now;
+    assert_eq!(
+        test.after(100, Command::Cancel),
+        [Effect::CancelTranscription]
+    );
+    assert_eq!(test.tick(), [Effect::Abort]);
+    assert_eq!(test.now, start + 41_000);
 }
 
 #[test]
