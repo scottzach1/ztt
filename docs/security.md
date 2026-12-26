@@ -1,0 +1,80 @@
+# Security
+
+**Status:** proposed in #1. Nothing here is implemented yet.
+
+ztt runs as the logged-in user, can switch on the microphone, and can type into any
+window. What it hears can include private conversations and passwords.
+
+## What we defend against
+
+| Threat | Response | Issue |
+|---|---|---|
+| Speech or text sent over a network | The service has no network: `PrivateNetwork`, and only Unix sockets. Models are downloaded by a separate command | #10, #13 |
+| Listening when nobody asked | The microphone is open only between `start` and `stop`, and for `max_seconds` at most. `parec` ends with the daemon. Commands that arrive in the wrong order do not open it. `status` shows it | #3, #6, #14 |
+| Speech or text left on disk | Both stay in memory. The service has no swap, no core dumps, and cannot write to the home folder. Logs, notifications and error messages never contain them, and the logs of transcribe.cpp are off | #6, #10, #12 |
+| A dictation that runs a command or sends a message | Only printable characters can be typed. The type for a key cannot hold another one, and line breaks become spaces | #4 |
+| Text typed into the lock screen | Partly, see [below](#the-lock-screen) | #3, #10 |
+| Another user reading the history or starting a recording | The socket has mode 0600, in a folder with mode 0700 in `$XDG_RUNTIME_DIR`. ztt does not start unless that directory belongs to the user and gives others no access, and never falls back to `/tmp` | #5 |
+| `$WAYLAND_DISPLAY` that points somewhere else | Accept it only as a plain file name, as zbspwm does | #5 |
+| A copied dictation that a clipboard manager stores | `wl-copy --sensitive`, which cliphist respects | #12 |
+| Running code from what was said | ztt never runs a shell. Text goes to the menu and `wl-copy` on standard input, never as an argument, where other users could see it | #2, #12 |
+| A model name that leads to another file | Only letters, digits, `.`, `_` and `-`, and no dot at the start | #7 |
+| A malicious or damaged model | Downloads have a fixed address and SHA-256. The C++ code that reads them runs without network and cannot write to the home folder | #10, #13 |
+| Oversized, slow or damaged requests | Limits on size, time and number of clients. Those that follow the status have their own, so they cannot keep a `stop` out | #5 |
+| Memory errors | No `unsafe` in ztt. transcribe.cpp is C++, and its crate has some | #2 |
+| Vulnerable or malicious dependencies | Few of them, locked, from crates.io only, and checked against published advisories | #2 |
+
+## The service
+
+```ini
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=read-only
+NoNewPrivileges=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+MemorySwapMax=0
+LimitCORE=0
+RuntimeDirectory=ztt
+RuntimeDirectoryMode=0700
+Restart=on-failure
+```
+
+The model ran on the GPU with these, except the last three. The `RuntimeDirectory` lines
+were tried with a socket alone, and `Restart` was not tried. `MemoryDenyWriteExecute` is not
+known to work with the NVIDIA driver, and #10 tries it.
+
+## The lock screen
+
+River lets a virtual keyboard type into the lock screen, and ztt cannot see whether the
+screen is locked. Two things help:
+
+- **`ztt cancel` before locking** ends the recording, and stops a text that is being
+  transcribed or typed. The README and `dev/install.sh` tell the user to add it to whatever
+  locks the screen.
+- **Without that,** zbspwm still turns hotkeys off when locked. A dictation that is being
+  recorded then goes on until `max_seconds`, with the microphone open, and is not typed. One
+  that had just been stopped is typed into the password field, but not sent.
+
+## What we do not defend against
+
+- **Malware running as the same user.** It can record and type without ztt, and ask it
+  for the history.
+- **A sandboxed program that can reach the socket.** Flatpak does not allow that by
+  default. A bubblewrap or firejail profile that shares all of `$XDG_RUNTIME_DIR` does.
+  Such a program could then read the history and type.
+- **A daemon that is not started by systemd.** It works, but is not locked down.
+- **Getting out through other programs.** The daemon can reach every socket of the user,
+  as it needs those of PulseAudio, Wayland and D-Bus. Code that takes it over could ask
+  another program to use the network.
+- **Hibernating,** which writes the memory to disk.
+- **Copied text.** `wl-copy` keeps it, outside of the service, until something else is
+  copied. Any program can then read it, and it can be swapped to disk.
+- **The compositor, PulseAudio, the menu and the locker.** ztt trusts them.
+
+## Checks
+
+The same tools as zbspwm: Clippy, ast-grep rules, cargo-deny, gitleaks, TruffleHog,
+actionlint, zizmor and ShellCheck. #2 adds them, before any other code. The whole
+project gets a review before daily use, in #16.
