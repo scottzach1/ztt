@@ -22,7 +22,7 @@ week without going back to typing because ztt got in the way.
 ## Commands
 
 ```
-ztt start | stop           hold to talk
+ztt start | stop           hold to talk, or tap twice to talk until the next tap
 ztt toggle                 tap to start, tap to stop
 ztt cancel                 stop everything: recording, transcribing and typing
 ztt status [--follow]      what ztt is doing, as JSON
@@ -41,7 +41,7 @@ Exit codes: 0 done, 1 failed, 2 wrong usage or config, 3 cancelled in the menu.
 ztt has no hotkeys of its own. In `sxhkdrc`, for example:
 
 ```sh
-# Hold to talk
+# Hold to talk, or tap twice and then once more at the end
 super + d
 	ztt start
 super + @d

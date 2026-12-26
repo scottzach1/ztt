@@ -19,6 +19,10 @@ const AFTER_STOP: Millis = 300;
 /// The key may still be held, and starts to repeat after 400 ms.
 const WHILE_HELD: Millis = 500;
 const BETWEEN_TOGGLES: Millis = 300;
+/// `stop` this soon after `start` is a tap, and ends nothing yet.
+const TAP: Millis = 300;
+/// How long a second tap can take to come.
+const SECOND_TAP: Millis = 300;
 /// Less sound than this before `stop` is an accident.
 const ACCIDENT: Millis = 200;
 const NO_SOUND: Millis = 3_000;
@@ -142,8 +146,29 @@ struct Recording {
     since: Millis,
     heard: bool,
     stopping: bool,
+    hotkey: Hotkey,
     /// Why it ends without `stop`, so that it is not typed.
     ended: Option<Notice>,
+}
+
+/// What the hotkey for `start` and `stop` did. Two taps make a recording go on until the
+/// next press.
+#[derive(Clone, Copy, Debug)]
+enum Hotkey {
+    Held,
+    /// It did not start the recording, or was pressed long before. So the next `stop` is no tap.
+    HeldLonger,
+    TappedOnce {
+        until: Millis,
+        /// The `stop` of the second tap came before its `start`.
+        is_released: bool,
+    },
+    TappedTwice {
+        /// When the second press came. If it is a long one, it is no tap but holds.
+        since: Millis,
+        /// Until then, `start` only comes from the key that is still held.
+        is_released: bool,
+    },
 }
 
 /// A recording that is complete.
@@ -202,6 +227,8 @@ pub struct Session {
     model: Option<Model>,
     problem: Option<String>,
     quiet: Option<Quiet>,
+    /// Until then, a `start` can come from a key whose first one did nothing.
+    may_repeat: Option<Millis>,
     last_toggle: Option<Millis>,
     last_status: Option<Status>,
 }
@@ -219,6 +246,7 @@ impl Session {
             model: None,
             problem: None,
             quiet: None,
+            may_repeat: None,
             last_toggle: None,
             last_status: None,
         };
@@ -276,7 +304,17 @@ impl Session {
             Kind::Typing { deadline } => (!work.cancelled).then_some(deadline),
         });
         let loading = self.loading.as_ref().map(|loading| loading.deadline);
-        recording.into_iter().chain(work).chain(loading).min()
+        let tap = self.second_tap();
+        let deadlines = recording.into_iter().chain(tap);
+        deadlines.chain(work).chain(loading).min()
+    }
+
+    /// When it is too late for one.
+    fn second_tap(&self) -> Option<Millis> {
+        match self.recording.as_ref()?.hotkey {
+            Hotkey::TappedOnce { until, .. } => Some(until),
+            _ => None,
+        }
     }
 
     fn patience(&self, recording: &Recording) -> Millis {
@@ -358,9 +396,26 @@ impl Session {
             if quiet.held {
                 quiet.until = now + WHILE_HELD;
             }
+            self.may_repeat = Some(now + WHILE_HELD);
             return Ok(());
         }
-        if self.recording.is_some() {
+        self.forget_single_tap(now, effects);
+        if let Some(recording) = self.recording.as_mut() {
+            match recording.hotkey {
+                Hotkey::TappedOnce { is_released, .. } => {
+                    recording.hotkey = Hotkey::TappedTwice {
+                        since: now,
+                        is_released,
+                    };
+                }
+                Hotkey::TappedTwice {
+                    is_released: true, ..
+                } => {
+                    self.expect_held_key(now);
+                    self.stop_recording(effects);
+                }
+                _ => {}
+            }
             return Ok(());
         }
         let problem = if self.model.is_none() && self.loading.is_none() {
@@ -383,6 +438,11 @@ impl Session {
             since: now,
             heard: false,
             stopping: false,
+            hotkey: if self.may_repeat.is_some_and(|until| now < until) {
+                Hotkey::HeldLonger
+            } else {
+                Hotkey::Held
+            },
             ended: None,
         });
         effects.push(Effect::Record(take));
@@ -390,17 +450,57 @@ impl Session {
     }
 
     fn stop(&mut self, now: Millis, effects: &mut Vec<Effect>) {
+        self.may_repeat = None;
+        if let Some(recording) = self.recording.as_mut().filter(|it| !it.stopping) {
+            match &mut recording.hotkey {
+                Hotkey::Held if now < recording.since + TAP => {
+                    recording.hotkey = Hotkey::TappedOnce {
+                        until: now + SECOND_TAP,
+                        is_released: false,
+                    };
+                    return;
+                }
+                Hotkey::Held | Hotkey::HeldLonger => {}
+                Hotkey::TappedTwice {
+                    since,
+                    is_released: false,
+                } if now >= *since + TAP => {}
+                Hotkey::TappedOnce { is_released, .. }
+                | Hotkey::TappedTwice { is_released, .. } => {
+                    *is_released = true;
+                    return;
+                }
+            }
+        }
+        self.stop_now(now, effects);
+    }
+
+    fn stop_now(&mut self, now: Millis, effects: &mut Vec<Effect>) {
         self.quiet = Some(Quiet {
             until: now + AFTER_STOP,
             held: false,
         });
+        self.stop_recording(effects);
+    }
+
+    fn stop_recording(&mut self, effects: &mut Vec<Effect>) {
         if let Some(recording) = self
             .recording
             .as_mut()
             .filter(|recording| !recording.stopping)
         {
             recording.stopping = true;
+            recording.hotkey = Hotkey::Held;
             effects.push(Effect::StopRecording(recording.take));
+        }
+    }
+
+    /// One tap is an accident.
+    fn forget_single_tap(&mut self, now: Millis, effects: &mut Vec<Effect>) {
+        if self.second_tap().is_some_and(|until| now >= until)
+            && let Some(recording) = self.recording.take()
+        {
+            effects.push(Effect::Discard(recording.take));
         }
     }
 
@@ -410,10 +510,14 @@ impl Session {
             return Ok(());
         }
         if self.recording.is_some() {
-            self.stop(now, effects);
+            self.stop_now(now, effects);
             Ok(())
         } else {
-            self.start(now, effects)
+            self.start(now, effects)?;
+            if let Some(recording) = &mut self.recording {
+                recording.hotkey = Hotkey::HeldLonger;
+            }
+            Ok(())
         }
     }
 
@@ -639,6 +743,7 @@ impl Session {
         if self.loading.as_ref().is_some_and(|it| now >= it.deadline) {
             effects.push(Effect::Abort);
         }
+        self.forget_single_tap(now, effects);
         let is_over = |recording: &Recording| {
             !recording.stopping && now >= recording.since + self.patience(recording)
         };

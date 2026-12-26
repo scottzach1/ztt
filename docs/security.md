@@ -10,7 +10,7 @@ window. What it hears can include private conversations and passwords.
 | Threat | Response | Issue |
 |---|---|---|
 | Speech or text sent over a network | The service has no network: `PrivateNetwork`, and only Unix sockets. Models are downloaded by a separate command | #10, #13 |
-| Listening when nobody asked | The microphone is open only between `start` and `stop`, and for `max_seconds` at most. `parec` ends with the daemon. Commands that arrive in the wrong order do not open it. `status` shows it | #3, #6, #14 |
+| Listening when nobody asked | The microphone is open only between `start` and `stop`, or from two quick taps to the next, and for `max_seconds` at most. `parec` ends with the daemon. Commands that arrive in the wrong order do not open it. `status` shows it | #3, #6, #14 |
 | Speech or text left on disk | Both stay in memory. The service has no swap, no core dumps, and cannot write to the home folder. Logs, notifications and error messages never contain them, and the logs of transcribe.cpp are off | #6, #10, #12 |
 | A dictation that runs a command or sends a message | Only printable characters can be typed. The type for a key cannot hold another one, and line breaks become spaces | #4 |
 | Text typed into the lock screen | Partly, see [below](#the-lock-screen) | #3, #10 |

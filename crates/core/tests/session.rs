@@ -161,6 +161,158 @@ fn hold_to_talk() {
 }
 
 #[test]
+fn two_taps_record_until_the_next_press() {
+    let mut test = Test::new();
+    assert_eq!(test.does(Command::Start), [Effect::Record(1)]);
+    // The microphone stays open in between, so nothing is lost.
+    assert_eq!(test.after(80, Command::Stop), []);
+    assert_eq!(test.after(150, Command::Start), []);
+    test.event(Event::Sound(1));
+    assert_eq!(test.after(299, Command::Stop), []);
+    assert_eq!(test.state(), State::Listening);
+    test.now += 60_000;
+    assert_eq!(test.does(Command::Start), [Effect::StopRecording(1)]);
+    assert_eq!(
+        test.event(Event::Recorded(1, ENOUGH)),
+        [Effect::Transcribe(1)]
+    );
+    // That key is still held too, and must not start another one.
+    for _ in 0..20 {
+        assert_eq!(test.after(25, Command::Start), []);
+    }
+    assert_eq!(test.after(25, Command::Stop), []);
+    assert_eq!(test.hears("long"), [typed("long ")]);
+    test.event(Event::Typed(Ok(())));
+    test.dictate(2);
+}
+
+#[test]
+fn one_tap_is_an_accident() {
+    let mut test = Test::new();
+    assert_eq!(test.does(Command::Start), [Effect::Record(1)]);
+    assert_eq!(test.after(299, Command::Stop), []);
+    let tap = test.now;
+    assert_eq!(test.tick(), [Effect::Discard(1)]);
+    assert_eq!(test.now, tap + 300);
+    assert_eq!(test.state(), State::Idle);
+    // A second tap that is too late is a first one, also if the `Tick` is late too.
+    assert_eq!(test.after(1, Command::Start), [Effect::Record(2)]);
+    test.after(80, Command::Stop);
+    assert_eq!(
+        test.after(300, Command::Start),
+        [Effect::Discard(2), Effect::Record(3)]
+    );
+    assert_eq!(test.after(300, Command::Stop), [Effect::StopRecording(3)]);
+}
+
+#[test]
+fn two_taps_with_commands_in_the_wrong_order() {
+    let mut test = Test::new();
+    test.does(Command::Start);
+    test.after(80, Command::Stop);
+    assert_eq!(test.after(100, Command::Stop), []);
+    assert_eq!(test.after(2, Command::Start), []);
+    // The one that ends it, first in the right order.
+    let mut other = Test::new();
+    std::mem::swap(&mut test, &mut other);
+    assert_eq!(
+        other.after(5000, Command::Start),
+        [Effect::StopRecording(1)]
+    );
+    test.does(Command::Start);
+    test.after(80, Command::Stop);
+    test.after(100, Command::Start);
+    test.after(80, Command::Stop);
+    assert_eq!(test.after(5000, Command::Stop), []);
+    assert_eq!(test.after(2, Command::Start), [Effect::StopRecording(1)]);
+}
+
+#[test]
+fn a_key_that_is_pressed_again_at_once_is_not_tapped() {
+    let mut test = Test::new();
+    test.does(Command::Start);
+    test.event(Event::Sound(1));
+    assert_eq!(test.after(2000, Command::Stop), [Effect::StopRecording(1)]);
+    test.event(Event::Recorded(1, ENOUGH));
+    // Too soon after the `stop`, so only a repeat of the key starts the recording.
+    assert_eq!(test.after(100, Command::Start), []);
+    assert_eq!(test.after(400, Command::Start), [Effect::Record(2)]);
+    assert_eq!(test.after(150, Command::Stop), [Effect::StopRecording(2)]);
+    assert_eq!(test.after(5, Command::Start), []);
+    assert_eq!(test.state(), State::Working);
+
+    // A late repeat does not spoil the taps after it.
+    let mut test = Test::new();
+    test.does(Command::Start);
+    test.after(2000, Command::Stop);
+    test.event(Event::Recorded(1, ENOUGH));
+    assert_eq!(test.after(5, Command::Start), []);
+    assert_eq!(test.after(500, Command::Start), [Effect::Record(2)]);
+    assert_eq!(test.after(80, Command::Stop), []);
+}
+
+#[test]
+fn a_stop_ends_what_toggle_started() {
+    let mut test = Test::new();
+    assert_eq!(test.does(Command::Toggle), [Effect::Record(1)]);
+    assert_eq!(test.after(100, Command::Stop), [Effect::StopRecording(1)]);
+}
+
+#[test]
+fn a_second_press_of_300_ms_is_held() {
+    let mut test = Test::new();
+    test.does(Command::Start);
+    test.after(80, Command::Stop);
+    test.after(150, Command::Start);
+    assert_eq!(test.after(300, Command::Stop), [Effect::StopRecording(1)]);
+}
+
+#[test]
+fn a_tap_before_holding_changes_nothing() {
+    let mut test = Test::new();
+    assert_eq!(test.does(Command::Start), [Effect::Record(1)]);
+    assert_eq!(test.after(80, Command::Stop), []);
+    assert_eq!(test.after(120, Command::Start), []);
+    test.event(Event::Sound(1));
+    test.now += 375;
+    for _ in 0..100 {
+        assert_eq!(test.after(25, Command::Start), []);
+    }
+    assert_eq!(test.after(5, Command::Stop), [Effect::StopRecording(1)]);
+    // A repeat that the `stop` overtook.
+    assert_eq!(test.after(5, Command::Start), []);
+    assert_eq!(test.state(), State::Working);
+    assert_eq!(
+        test.event(Event::Recorded(1, ENOUGH)),
+        [Effect::Transcribe(1)]
+    );
+}
+
+#[test]
+fn two_taps_end_like_any_other_recording() {
+    let taps = || {
+        let mut test = Test::with("max_seconds = 10");
+        test.does(Command::Start);
+        test.after(80, Command::Stop);
+        test.after(80, Command::Start);
+        test.event(Event::Sound(1));
+        test.after(80, Command::Stop);
+        test
+    };
+    assert_eq!(taps().does(Command::Cancel), [Effect::Discard(1)]);
+    assert_eq!(taps().does(Command::Toggle), [Effect::StopRecording(1)]);
+    let mut test = Test::new();
+    test.does(Command::Start);
+    test.after(80, Command::Stop);
+    assert_eq!(test.does(Command::Toggle), [Effect::StopRecording(1)]);
+    assert_eq!(test.session.deadline(), None, "it is not thrown away");
+    let mut test = taps();
+    assert_eq!(test.tick(), [Effect::StopRecording(1)]);
+    test.event(Event::Recorded(1, ENOUGH));
+    assert_eq!(test.hears("long"), [Effect::Notify(Notice::TooLong)]);
+}
+
+#[test]
 fn tap_to_talk() {
     let mut test = Test::with("trailing_space = false");
     assert_eq!(test.does(Command::Toggle), [Effect::Record(1)]);

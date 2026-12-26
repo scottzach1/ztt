@@ -156,6 +156,13 @@ impl Session {
         assert!(output.stdout.is_empty() && output.stderr.is_empty());
     }
 
+    /// Longer than a tap.
+    fn start(&self) {
+        self.run("start");
+        self.wait_for_state("listening");
+        std::thread::sleep(Duration::from_millis(350));
+    }
+
     fn state(&self) -> String {
         let output = self.ztt(&["status"]);
         assert!(output.status.success(), "{output:?}");
@@ -214,8 +221,7 @@ fn writes_down_what_was_said() {
     let session = Session::new(WORKING);
     let history = || String::from_utf8(session.ztt(&["history"]).stdout).unwrap();
     assert_eq!(history(), "");
-    session.run("start");
-    session.wait_for_state("listening");
+    session.start();
     session.run("stop");
     wait_for("text", || !history().is_empty());
     let text = history();
@@ -262,10 +268,7 @@ fn earlier_ones_can_be_typed_and_copied() {
     let text =
         "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel.";
     for number in 1..=3 {
-        session.run("start");
-        session.wait_for_state("listening");
-        // Not so soon that it counts as a repeat of the key.
-        std::thread::sleep(Duration::from_millis(350));
+        session.start();
         session.run("stop");
         let number = format!("{number}  ");
         wait_for("text", || {
@@ -439,7 +442,7 @@ fn opens_the_microphone_only_from_start_to_stop() {
     // As a held hotkey does.
     session.run("start");
     assert_eq!(session.microphones(), (1, 1));
-    std::thread::sleep(Duration::from_millis(250));
+    std::thread::sleep(Duration::from_millis(350));
     let stopped = Instant::now();
     session.run("stop");
     wait_for("closed microphone", || session.microphones() == (1, 0));
@@ -651,9 +654,7 @@ fn ends_with_the_compositor() {
 
     // Also while there is something to transcribe.
     let mut session = Session::new(WORKING);
-    session.run("start");
-    session.wait_for_state("listening");
-    std::thread::sleep(Duration::from_millis(350));
+    session.start();
     session.run("stop");
     wait_for("closed microphone", || session.microphones() == (1, 0));
     std::thread::sleep(Duration::from_millis(100));
@@ -665,8 +666,7 @@ fn ends_with_the_compositor() {
 fn what_is_cancelled_while_it_is_transcribed_is_forgotten() {
     let session = Session::new(WORKING);
     let history = || String::from_utf8(session.ztt(&["history"]).stdout).unwrap();
-    session.run("start");
-    session.wait_for_state("listening");
+    session.start();
     session.run("stop");
     session.wait_for_state("working");
     wait_for("closed microphone", || session.microphones() == (1, 0));
@@ -677,8 +677,7 @@ fn what_is_cancelled_while_it_is_transcribed_is_forgotten() {
 
     // The next one is not cancelled too.
     std::thread::sleep(Duration::from_millis(600));
-    session.run("start");
-    session.wait_for_state("listening");
+    session.start();
     session.run("stop");
     wait_for("text", || !history().is_empty());
 }
@@ -687,8 +686,7 @@ fn what_is_cancelled_while_it_is_transcribed_is_forgotten() {
 fn typing_can_be_cancelled_even_if_the_compositor_hangs() {
     let session = Session::new(WORKING);
     session.is_hanging.store(true, Ordering::Relaxed);
-    session.run("start");
-    session.wait_for_state("listening");
+    session.start();
     session.run("stop");
     wait_for("text", || !session.ztt(&["history"]).stdout.is_empty());
     std::thread::sleep(Duration::from_millis(300));

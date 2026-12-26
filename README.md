@@ -28,7 +28,8 @@ If ztt already runs without a model, `ztt reload` loads it.
    systemctl --user restart ztt.service
    ```
 
-2. **Choose hotkeys** in `sxhkdrc`. To hold a key while you talk:
+2. **Choose hotkeys** in `sxhkdrc`. To hold a key while you talk, or tap it
+   twice, talk for longer, and tap it once more at the end:
 
    ```sh
    super + d
@@ -62,7 +63,9 @@ If ztt already runs without a model, `ztt reload` loads it.
 
    The `timeout` makes sure that the screen locks even if ztt hangs.
 
-Now hold the key, wait a moment for the microphone, speak, and let go.
+Now hold the key, wait a moment for the microphone, speak, and let go. A press of less than
+a third of a second alone does nothing. A recording ends by itself after two minutes, and
+then only goes to the history. `max_seconds` can make that up to ten.
 
 ## Using it
 

@@ -1,7 +1,8 @@
 //! Holds a hotkey for a while on a keyboard of its own, for dev/headless.sh. The codes are
 //! those of a real keyboard, unlike with `wtype`, whose `d` is Escape for programs under XWayland.
 //! The modifier stays down until standard input ends.
-//! Usage: hold super+d|super+e|alt+1|enter MILLISECONDS
+//! Or it taps the hotkey, and lets go of the modifier first each time.
+//! Usage: hold super+d|super+e|ctrl+space|alt+1|enter MILLISECONDS [TAPS]
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -29,6 +30,7 @@ xkb_symbols { include "pc+us+inet(evdev)" };
 };"#;
 // The code from linux/input-event-codes.h, and the bit in a keymap.
 const SUPER: (u32, u32) = (125, 1 << 6);
+const CTRL: (u32, u32) = (29, 1 << 2);
 const ALT: (u32, u32) = (56, 1 << 3);
 const NONE: (u32, u32) = (0, 0);
 
@@ -53,6 +55,7 @@ fn main() {
     let ((modifier, bit), key) = match args[1].as_str() {
         "super+d" => (SUPER, 32),
         "super+e" => (SUPER, 18),
+        "ctrl+space" => (CTRL, 57),
         "alt+1" => (ALT, 2),
         "enter" => (NONE, 28),
         other => panic!("{other}?"),
@@ -82,6 +85,15 @@ fn main() {
         queue.roundtrip(&mut State).unwrap();
         std::thread::sleep(Duration::from_millis(wait));
     };
+    if let Some(taps) = args.get(3) {
+        for _ in 0..taps.parse().unwrap() {
+            step(modifier, 1, bit, 20);
+            step(key, 1, bit, hold);
+            step(modifier, 0, 0, 20);
+            step(key, 0, 0, 100);
+        }
+        return;
+    }
     if modifier != 0 {
         step(modifier, 1, bit, 100);
     }

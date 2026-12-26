@@ -52,6 +52,10 @@ one() (
 		    ztt start
 		super + @d
 		    ztt stop
+		ctrl + space
+		    ztt start
+		ctrl + @space
+		    ztt stop
 		super + {e,q}
 		    echo {e,q} >>$dir/fired
 	END
@@ -113,6 +117,17 @@ one() (
 	until_true '[ "$(wl-paste --no-newline)" = "${expected% }" ]' || fail "copied: $(wl-paste)"
 	[[ $(wl-paste --list-types) == *x-kde-passwordManagerHint* ]] || fail "the copy is not sensitive"
 
+	# Two taps record without the key, and a third one ends it. One alone does nothing.
+	typed=$(content)
+	"$hold" ctrl+space 80 1
+	until_true '[ "$(state)" = idle ]' || fail "one tap records"
+	[ "$(ztt history | wc -l)" = 1 ] || fail "one tap was written down"
+	"$hold" ctrl+space 80 2
+	sleep 1
+	[ "$(state)" = listening ] || fail "two taps do not record: $(state)"
+	"$hold" ctrl+space 80 1
+	until_true '[ "$(content)" = "${typed%|}$expected|" ]' || fail "after two taps: $(content)"
+
 	[ ! -s "$dir/fired" ] || fail "hotkeys: $(tr '\n' ' ' <"$dir/fired")"
 	# If they could not fire at all, that would mean nothing.
 	"$hold" super+e 50 </dev/null
@@ -144,7 +159,7 @@ open_chrome() {
 	cat >"$dir/page.html" <<-'END'
 		<title>-</title><textarea id=box autofocus></textarea><script>
 		let other = []
-		box.onkeydown = e => { if (e.key.length > 1 && !["Shift", "Meta"].includes(e.key)) other.push(e.key); show() }
+		box.onkeydown = e => { if (e.key.length > 1 && !["Shift", "Meta", "Control"].includes(e.key)) other.push(e.key); show() }
 		box.oninput = show
 		function show() { document.title = JSON.stringify(box.value + other.join()) }
 		</script>

@@ -67,12 +67,24 @@ second. So `start`:
 
 | When | Does |
 |---|---|
-| While recording, or in the 150 ms after `stop` | Nothing |
+| Less than 300 ms after the `stop` of a tap | The recording goes on. If this is a tap too, until the next press |
+| While recording after two taps, once the key was let go | Ends the recording, as `stop` does otherwise |
+| Otherwise while recording, or in the 150 ms after `stop` | Nothing |
 | Less than 300 ms after a `stop` | Nothing. It is a tap whose `stop` came first, or a late repeat |
 | Less than 500 ms after a `cancel`, a `start` that failed, or a recording that ended without `stop` | Nothing. The key is still held, so each `start` makes this last 500 ms longer |
 | Otherwise | Records |
 
-`stop` counts for this even if nothing was being recorded. `toggle` does nothing less than
+**Two taps.** A `stop` less than 300 ms after its `start` is a tap, and does not end the
+recording yet. If a second tap follows within 300 ms, the recording goes on without the key,
+until it is pressed again. If the second press is longer than a tap, it is held to talk, and
+letting go ends the recording. The microphone is open all the time, so nothing is lost. If none
+follows, the tap was an accident and what was heard is thrown away.
+
+A `stop` is no tap if the key was pressed before the recording started. That happens when it
+is pressed again less than 300 ms after a `stop`: the first `start` does nothing, and one that
+comes from holding it begins the recording. Nor is it one after `toggle`.
+
+`stop` counts for the table even if nothing was being recorded. `toggle` does nothing less than
 300 ms after another `toggle`, in case it is bound to a held key. Doing nothing counts as
 success.
 
@@ -294,6 +306,7 @@ Checked on 2026-12-27 on the Ryzen 5900X and RTX 3080, with river 0.5.2.
 
 | Fact | How |
 |---|---|
+| 10 minutes of speech take 1.5 s on the GPU, and 5.2 GB of its memory with everything else that runs | ztt itself, with one sentence repeated |
 | 10 seconds of speech take 0.07 s on the GPU and 0.33 s on the CPU | `transcribe-cpp` 0.6.0 for Python, Parakeet Unified, once warm |
 | The error rates above | 73 clips of LibriSpeech. "Far" adds echo, noise and a low level by calculation, not a real room |
 | Silence and noise give no text | Three seconds of each, all three models |

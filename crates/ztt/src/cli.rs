@@ -9,7 +9,7 @@ use crate::{client, daemon, models, pick};
 const USAGE: &str = "\
 Usage: ztt COMMAND
 
-  start, stop         hold to talk
+  start, stop         hold to talk, or tap twice to talk until the next tap
   toggle              tap to start, tap to stop
   cancel              stop everything: recording, transcribing and typing
   status [--follow]   what ztt is doing, as JSON
