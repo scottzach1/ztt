@@ -116,7 +116,8 @@ code for each family, and CUDA for the GPU.
 
 - **Warm up:** the first run on the GPU takes 6 seconds, as it prepares shaders. The
   daemon does this with a second of silence before it says that it is ready. One dictation
-  can already be recorded meanwhile, and waits.
+  can already be recorded meanwhile, and waits. If there is no model in the end, the
+  recording stops and is lost, and a notification says so.
 - **No model:** the daemon runs without one, so that `ztt model` can be used. `start` then
   fails and says what to run.
 - **No GPU:** `device = "gpu"` asks for Vulkan and not for "the best", because that would
@@ -194,8 +195,9 @@ The transcript is then cleaned in this order, which works with every model:
 
 1. Line breaks, tabs and other white space become single spaces, none at the ends.
    Other control characters are dropped.
-2. `replacements`. The longest one that matches a place wins, words are not replaced twice,
-   and what follows keeps its punctuation. One that is empty or has a
+2. `replacements`. One matches where no letter, digit or `_` comes right before or after,
+   so `%` does not match in `50%`. The longest one that matches a place wins, words are not
+   replaced twice, and what follows keeps its punctuation. One that is empty or has a
    control character, such as a line break, is an error in the config.
 3. Typographic quotes and dashes become plain ones.
 

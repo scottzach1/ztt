@@ -74,7 +74,7 @@ menu = ["rofi", "-dmenu", "-i", "-p", "ztt"]  # or fuzzel
 # Names and jargon that the model should expect. Not every model can.
 vocabulary = ["vetaur", "zbspwm", "Supabase"]
 
-# What it still gets wrong. Whole words, in any case.
+# What it still gets wrong. Whole words or symbols on their own, in any case.
 [replacements]
 "vet our" = "vetaur"
 ```
