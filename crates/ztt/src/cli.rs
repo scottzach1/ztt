@@ -13,7 +13,8 @@ Usage: ztt COMMAND
   toggle              tap to start, tap to stop
   cancel              stop everything: recording, transcribing and typing
   status [--follow]   what ztt is doing, as JSON
-  reload              read the config again
+  history             what was said, newest first
+  reload              read the config again, and load the model if it changed
   daemon              the background process, which systemd starts";
 
 pub struct Failure {
@@ -51,6 +52,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), Failure> {
         ["cancel"] => Command::Cancel,
         ["status"] => Command::Status { follow: false },
         ["status", "--follow"] => Command::Status { follow: true },
+        ["history"] => Command::History,
         ["reload"] => Command::Reload,
         _ => return Err(Failure::usage(USAGE)),
     };

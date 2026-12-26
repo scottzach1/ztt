@@ -9,9 +9,12 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
 use ztt_core::message::{Answer, Command, Reply, to_line};
-use ztt_core::session::{Client, Effect, Event, Loaded, Millis, Model, Recorded, Session, Take};
+use ztt_core::session::{
+    Client, Effect, Event, Loaded, Millis, Recorded, Session, Take, Transcript,
+};
 
 use crate::cli::Failure;
+use crate::engine::Engine;
 use crate::recorder::Recording;
 use crate::socket::Socket;
 use crate::wake::{Inbox, Outbox, channel};
@@ -21,11 +24,14 @@ use crate::{files, programs};
 pub enum Message {
     Sound(Take),
     Recorded(Take, Recorded, Vec<f32>),
+    Loaded(Loaded),
+    Transcribed(Result<Transcript, String>),
 }
 
 struct Daemon {
     session: Session,
     socket: Socket,
+    engine: Engine,
     outbox: Outbox<Message>,
     since: Instant,
     recordings: HashMap<Take, Recording>,
@@ -41,6 +47,7 @@ impl Drop for Daemon {
 
 /// Returns when the compositor ends.
 pub fn run() -> Result<(), Failure> {
+    refuse_debugging().map_err(Failure::usage)?;
     protect_memory()?;
     let config = files::read_config().map_err(Failure::usage)?;
     let socket = Socket::bind(&files::socket()?)?;
@@ -52,6 +59,7 @@ pub fn run() -> Result<(), Failure> {
     let mut daemon = Daemon {
         session,
         socket,
+        engine: Engine::start(outbox.clone())?,
         outbox,
         since: Instant::now(),
         recordings: HashMap::new(),
@@ -63,6 +71,15 @@ pub fn run() -> Result<(), Failure> {
         daemon.go_on(&inbox);
     }
     Ok(())
+}
+
+/// Libraries read these by themselves, and write to the disk or the journal what was said.
+fn refuse_debugging() -> Result<(), String> {
+    let mut names = std::env::vars_os().filter_map(|(name, _)| name.into_string().ok());
+    match names.find(|name| name.starts_with("TRANSCRIBE_")) {
+        Some(name) => Err(format!("${name} is set, which could reveal what is said")),
+        None => Ok(()),
+    }
 }
 
 /// Nothing that was said may reach the disk, not even if ztt crashes.
@@ -126,6 +143,21 @@ impl Daemon {
                         self.samples.insert(take, samples);
                     }
                     self.handle(Event::Recorded(take, recorded));
+                }
+                Message::Loaded(loaded) => {
+                    let problem = loaded.model.iter().find_map(|it| it.problem.as_ref());
+                    for problem in problem.into_iter().chain(&loaded.error) {
+                        eprintln!("ztt: {problem}");
+                    }
+                    self.handle(Event::Loaded(loaded));
+                }
+                Message::Transcribed(result) => {
+                    if let Err(error) = &result
+                        && !self.engine.is_cancelled()
+                    {
+                        eprintln!("ztt: cannot transcribe: {error}");
+                    }
+                    self.handle(Event::Transcribed(result));
                 }
             }
         }
@@ -192,26 +224,16 @@ impl Daemon {
                 self.recordings.remove(&take);
                 self.samples.remove(&take);
             }
-            // #7 replaces these with the engine.
-            Effect::Load(name, _) => {
-                let model = Model {
-                    name,
-                    device: "none".into(),
-                    vocabulary: false,
-                    problem: Some("this version cannot transcribe yet".into()),
-                };
-                return Some(Event::Loaded(Loaded {
-                    model: Some(model),
-                    error: None,
-                }));
-            }
+            Effect::Load(name, device) => self.engine.load(name, device),
             Effect::Transcribe(take) => {
-                self.samples.remove(&take);
-                return Some(Event::Transcribed(Err("cannot transcribe yet".into())));
+                let samples = self.samples.remove(&take).unwrap_or_default();
+                let vocabulary = self.session.config().vocabulary.clone();
+                self.engine.transcribe(samples, vocabulary);
             }
-            // And #8 this with the typist.
+            Effect::CancelTranscription => self.engine.cancel(),
+            // #8 replaces this with the typist.
             Effect::Type(_) => return Some(Event::Typed(Err("cannot type yet".into()))),
-            Effect::CancelTranscription | Effect::CancelTyping => {}
+            Effect::CancelTyping => {}
             Effect::Reply(client, result) => self.reply(client, result),
             Effect::Status(status) => {
                 if let Some(line) = line(Ok(Answer::Status(status))) {
@@ -223,7 +245,7 @@ impl Daemon {
                 Err(error) => eprintln!("ztt: notify-send: {error}. {}", notice.message()),
             },
             Effect::Abort => {
-                eprintln!("ztt: a transcription cannot be stopped, so ztt ends");
+                eprintln!("ztt: the engine does not react, so ztt ends");
                 std::process::abort();
             }
         }

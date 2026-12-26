@@ -68,6 +68,10 @@ dev/tools.sh
 
 `dev/check.sh` runs everything that CI runs. It must pass before review.
 
+It needs CMake and a C++ compiler for transcribe.cpp, and downloads the other tools and a
+small model for the tests. It builds without `--features vulkan`, so it does not test the
+GPU, which also needs `glslc` and the SPIR-V headers.
+
 When a mistake turns up that could happen again, add a rule for it with the fix:
 
 1. Use a Clippy lint if one exists, in `Cargo.toml`.

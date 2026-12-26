@@ -115,8 +115,11 @@ or on the CPU. Its official Rust crate `transcribe-cpp` builds it from source, w
 needs CMake, `glslc` and the SPIR-V headers. ONNX Runtime was the alternative. It needs
 code for each family, and CUDA for the GPU.
 
-- **Warm up:** the first run on the GPU takes 6 seconds, as it prepares shaders. The
-  daemon does this with a second of silence before it says that it is ready. One dictation
+- **Warm up:** the first run on the GPU takes 7 seconds, as it prepares shaders. The
+  daemon does this with a sentence of speech before it says that it is ready. Silence is not
+  enough, because then nothing is written. Longer recordings need other shaders, which
+  took 3 to 5 seconds more. The driver keeps all of them in a folder of 1 MB that has nothing
+  of what was said, and then a start takes 0.4 seconds and never needs more. One dictation
   can already be recorded meanwhile, and waits. If there is no model in the end, the
   recording stops and is lost, and a notification says so.
 - **No model:** the daemon runs without one, so that `ztt model` can be used. `start` then
@@ -124,8 +127,13 @@ code for each family, and CUDA for the GPU.
 - **No GPU:** `device = "gpu"` asks for Vulkan and not for "the best", because that would
   hide the reason. If it fails, the CPU takes over, and `status` says so. It is about five
   times slower, which is still quick.
-- **Time limit:** a transcription is cancelled after 30 seconds, with a token of its own.
-  If that has no effect in another ten, the process ends and systemd starts a new one.
+- **Time limit:** a transcription is cancelled after 30 seconds and the length of the
+  recording, with a token of its own. If that has no effect in another ten, the process ends
+  and systemd starts a new one. Parakeet cannot be cancelled in the middle. On the CPU it
+  took 6 seconds for 105 seconds of speech, and `ztt cancel` then waits for that in the
+  background. The text is thrown away. Loading a model has five minutes.
+- **Incomplete:** if the model gives up before the end, or repeats itself, what it wrote goes
+  to the history and is not typed.
 - **Logs:** the crate's own are off, because journald keeps them on disk.
 
 ### Models

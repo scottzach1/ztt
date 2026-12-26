@@ -25,6 +25,7 @@ crates/ztt/src/
   socket.rs               lock, listener, clients
   recorder.rs             the thread that records
   engine.rs               transcribe.cpp
+  speech.s16              a sentence, to warm up and for the tests
   typist.rs               the virtual keyboard
   models.rs               finding, downloading and checking files
   programs.rs             the only place that starts programs

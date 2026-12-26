@@ -10,7 +10,7 @@
 use ztt_core::config::{Config, Device};
 use ztt_core::keys::keys;
 use ztt_core::message::{Answer, Command, State};
-use ztt_core::session::{Effect, Event, Loaded, Model, Notice, Recorded, Session};
+use ztt_core::session::{Effect, Event, Loaded, Model, Notice, Recorded, Session, Transcript};
 
 struct Test {
     session: Session,
@@ -46,6 +46,13 @@ fn model(name: &str) -> Loaded {
 
 fn typed(text: &str) -> Effect {
     Effect::Type(keys(text).unwrap())
+}
+
+fn complete(text: &str) -> Transcript {
+    Transcript {
+        text: text.into(),
+        is_complete: true,
+    }
 }
 
 const ENOUGH: Recorded = Recorded {
@@ -111,7 +118,7 @@ impl Test {
     }
 
     fn hears(&mut self, text: &str) -> Vec<Effect> {
-        self.event(Event::Transcribed(Ok(text.into())))
+        self.event(Event::Transcribed(Ok(complete(text))))
     }
 
     fn texts(&mut self) -> Vec<String> {
@@ -349,6 +356,34 @@ fn a_transcription_that_hangs() {
     );
     assert_eq!(test.tick(), [Effect::Abort]);
     assert_eq!(test.now, start + 41_000);
+}
+
+#[test]
+fn a_model_that_hangs_while_it_loads() {
+    let mut test = Test::loading("");
+    assert_eq!(test.tick(), [Effect::Abort]);
+    assert_eq!(test.now, 300_000);
+
+    let mut test = Test::new();
+    let start = test.now;
+    test.does(Command::Use("n".into()));
+    assert_eq!(test.tick(), [Effect::Abort]);
+    assert_eq!(test.now, start + 300_000);
+}
+
+#[test]
+fn what_is_incomplete_is_kept_but_not_typed() {
+    let mut test = Test::new();
+    test.dictate(1);
+    let transcript = Transcript {
+        text: "do not".into(),
+        is_complete: false,
+    };
+    assert_eq!(
+        test.event(Event::Transcribed(Ok(transcript))),
+        [Effect::Notify(Notice::Incomplete)]
+    );
+    assert_eq!(test.texts(), ["do not"]);
 }
 
 #[test]
@@ -598,7 +633,7 @@ impl World {
                 Effect::CancelTranscription => assert!(self.transcribing),
                 Effect::CancelTyping => assert!(self.typing),
                 Effect::Abort => {
-                    assert!(self.transcribing);
+                    assert!(self.transcribing || self.loading);
                     return false;
                 }
                 Effect::Reply(..) | Effect::Status(_) | Effect::Notify(_) => {}
@@ -622,8 +657,12 @@ impl World {
         } else if std::mem::take(&mut self.transcribing) {
             Some(Event::Transcribed(match pick(5) {
                 0 => Err("no".into()),
-                1 => Ok(String::new()),
-                _ => Ok("text".into()),
+                1 => Ok(complete("")),
+                2 => Ok(Transcript {
+                    is_complete: false,
+                    ..complete("te")
+                }),
+                _ => Ok(complete("text")),
             }))
         } else if std::mem::take(&mut self.typing) {
             Some(Event::Typed(Ok(())))

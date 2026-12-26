@@ -25,6 +25,8 @@ const NO_SOUND: Millis = 3_000;
 /// And as long as the recording. A CPU took 6 seconds for 105 of speech.
 const TRANSCRIBING: Millis = 30_000;
 const CANCELLING: Millis = 10_000;
+/// Far more than it needs, as the shaders can be new and the disk slow.
+const LOADING: Millis = 300_000;
 
 #[derive(Debug)]
 pub enum Event {
@@ -34,11 +36,18 @@ pub enum Event {
     /// The first samples of a recording arrived.
     Sound(Take),
     Recorded(Take, Recorded),
-    Transcribed(Result<String, String>),
+    Transcribed(Result<Transcript, String>),
     Typed(Result<(), String>),
     Loaded(Loaded),
     /// It is `deadline`, or later.
     Tick,
+}
+
+#[derive(Debug)]
+pub struct Transcript {
+    pub text: String,
+    /// False if the model gave up before the end.
+    pub is_complete: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +104,7 @@ pub enum Notice {
     TooLong,
     MicrophoneLost,
     TranscribingFailed,
+    Incomplete,
     TookTooLong,
     CannotType,
     TypingFailed,
@@ -111,6 +121,9 @@ impl Notice {
                 "The microphone stopped by itself. What it heard is in the history."
             }
             Self::TranscribingFailed => "The dictation could not be transcribed.",
+            Self::Incomplete => {
+                "The model gave up before the end. What it wrote is in the history."
+            }
             Self::TookTooLong => "Transcribing took too long.",
             Self::CannotType => {
                 "The text has letters that ztt cannot type yet. It is in the history."
@@ -169,6 +182,7 @@ struct Loading {
     name: String,
     device: Device,
     client: Option<Client>,
+    deadline: Millis,
 }
 
 #[derive(Debug)]
@@ -205,7 +219,7 @@ impl Session {
         };
         let mut effects = Vec::new();
         let (name, device) = (session.config.model.clone(), session.config.device);
-        session.load(name, device, None, &mut effects);
+        session.load(name, device, None, 0, &mut effects);
         session.report_status(&mut effects);
         (session, effects)
     }
@@ -255,7 +269,8 @@ impl Session {
             Kind::Transcribing { deadline, .. } => Some(deadline),
             Kind::Typing => None,
         });
-        recording.into_iter().chain(work).min()
+        let loading = self.loading.as_ref().map(|loading| loading.deadline);
+        recording.into_iter().chain(work).chain(loading).min()
     }
 
     fn patience(&self, recording: &Recording) -> Millis {
@@ -271,7 +286,7 @@ impl Session {
         let mut effects = Vec::new();
         match event {
             Event::Command(client, command) => self.command(client, command, now, &mut effects),
-            Event::Config(client, config) => self.reload(client, config, &mut effects),
+            Event::Config(client, config) => self.reload(client, config, now, &mut effects),
             Event::Sound(take) => {
                 if let Some(recording) = self.recording.as_mut().filter(|it| it.take == take) {
                     recording.heard = true;
@@ -323,7 +338,7 @@ impl Session {
                 Ok(Answer::Done)
             }
             Command::Use(name) => match check_model_name(&name).and_then(|()| self.check_free()) {
-                Ok(()) => return self.load(name, self.config.device, Some(client), effects),
+                Ok(()) => return self.load(name, self.config.device, Some(client), now, effects),
                 Err(error) => Err(error),
             },
             Command::Reload => Err("the daemon has to read the config first".into()),
@@ -490,7 +505,7 @@ impl Session {
         }
     }
 
-    fn transcribed(&mut self, result: Result<String, String>, effects: &mut Vec<Effect>) {
+    fn transcribed(&mut self, result: Result<Transcript, String>, effects: &mut Vec<Effect>) {
         let Some(Work {
             kind: Kind::Transcribing { ended, .. },
             cancelled: false,
@@ -498,7 +513,7 @@ impl Session {
         else {
             return;
         };
-        let Ok(text) = result else {
+        let Ok(Transcript { text, is_complete }) = result else {
             effects.push(Effect::Notify(Notice::TranscribingFailed));
             return;
         };
@@ -508,6 +523,7 @@ impl Session {
         }
         let keys = self.keys(&text);
         self.history.add(text);
+        let ended = ended.or((!is_complete).then_some(Notice::Incomplete));
         match (ended, keys) {
             (Some(notice), _) => effects.push(Effect::Notify(notice)),
             (None, Err(_)) => effects.push(Effect::Notify(Notice::CannotType)),
@@ -529,6 +545,7 @@ impl Session {
         &mut self,
         client: Client,
         config: Result<Config, String>,
+        now: Millis,
         effects: &mut Vec<Effect>,
     ) {
         let config = match config.and_then(|config| self.check_free().map(|()| config)) {
@@ -548,7 +565,7 @@ impl Session {
         if is_same {
             effects.push(Effect::Reply(client, Ok(Answer::Done)));
         } else {
-            self.load(name, device, Some(client), effects);
+            self.load(name, device, Some(client), now, effects);
         }
     }
 
@@ -557,6 +574,7 @@ impl Session {
         name: String,
         device: Device,
         client: Option<Client>,
+        now: Millis,
         effects: &mut Vec<Effect>,
     ) {
         effects.push(Effect::Load(name.clone(), device));
@@ -564,6 +582,7 @@ impl Session {
             name,
             device,
             client,
+            deadline: now + LOADING,
         });
     }
 
@@ -599,6 +618,9 @@ impl Session {
     }
 
     fn tick(&mut self, now: Millis, effects: &mut Vec<Effect>) {
+        if self.loading.as_ref().is_some_and(|it| now >= it.deadline) {
+            effects.push(Effect::Abort);
+        }
         let is_over = |recording: &Recording| {
             !recording.stopping && now >= recording.since + self.patience(recording)
         };

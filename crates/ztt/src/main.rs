@@ -4,6 +4,7 @@
 mod cli;
 mod client;
 mod daemon;
+mod engine;
 mod files;
 mod programs;
 mod recorder;

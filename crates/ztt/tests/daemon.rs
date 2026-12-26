@@ -13,14 +13,18 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-/// Works until it is killed.
-const WORKING: &str = "while head -c 3200 /dev/zero; do sleep 0.05; done";
+/// Somebody speaks for 6 seconds, which all arrive at once, and then is silent.
+const WORKING: &str = "cat \"$TEST/speech\"
+while head -c 3200 /dev/zero; do sleep 0.05; done";
 /// `exec`, so that there is only one process.
 const SILENT: &str = "exec sleep 60";
 const MISSING: &str = "echo 'No such device' >&2; exit 1";
+
+const CONFIG: &str = "model = \"small\"\ndevice = \"cpu\"\n";
 
 struct Session {
     folder: PathBuf,
@@ -36,7 +40,7 @@ fn write_program(path: &Path, body: &str) {
 fn wait_for(what: &str, mut is_done: impl FnMut() -> bool) {
     let start = Instant::now();
     while !is_done() {
-        assert!(start.elapsed() < Duration::from_secs(10), "no {what}");
+        assert!(start.elapsed() < Duration::from_secs(20), "no {what}");
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -50,13 +54,32 @@ fn ztt(folder: &Path, args: &[&str]) -> Command {
         .env("TEST", folder)
         .env("XDG_RUNTIME_DIR", folder)
         .env("XDG_CONFIG_HOME", folder)
+        .env("XDG_DATA_HOME", folder)
         .env("WAYLAND_DISPLAY", "wayland-test")
         .stdin(Stdio::null());
     command
 }
 
+/// The same as in `engine.rs`.
+fn speech() -> Vec<u8> {
+    let samples = include_bytes!("../src/speech.s16").chunks_exact(2);
+    samples
+        .flat_map(|it| (f32::from(i16::from_le_bytes([it[0], it[1]])) / 32768.0).to_le_bytes())
+        .collect()
+}
+
 impl Session {
+    /// With a small model on the CPU.
     fn new(microphone: &str) -> Self {
+        // Each uses all of the CPU while it loads.
+        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+        let _turn = ONE_AT_A_TIME.lock();
+        let session = Self::with_config(microphone, CONFIG);
+        session.wait_for_state("idle");
+        session
+    }
+
+    fn with_config(microphone: &str, config: &str) -> Self {
         static NUMBER: AtomicU32 = AtomicU32::new(0);
         let number = NUMBER.fetch_add(1, Ordering::Relaxed);
         let folder = std::env::temp_dir().join(format!("ztt-test-{}-{number}", std::process::id()));
@@ -73,6 +96,12 @@ impl Session {
             &folder.join("bin/notify-send"),
             "echo \"$*\" >>\"$TEST/notifications\"",
         );
+        fs::write(folder.join("speech"), speech()).unwrap();
+        fs::write(folder.join("ztt/config.toml"), config).unwrap();
+        fs::create_dir(folder.join("ztt/models")).unwrap();
+        let model = std::env::var_os("ZTT_TEST_MODEL")
+            .expect("run dev/check.sh, or set ZTT_TEST_MODEL to what dev/model.sh prints");
+        symlink(model, folder.join("ztt/models/small.gguf")).unwrap();
         let compositor = UnixListener::bind(folder.join("wayland-test")).unwrap();
         let daemon = ztt(&folder, &["daemon"]).spawn().unwrap();
         let session = Self {
@@ -152,6 +181,57 @@ impl Drop for Session {
 }
 
 #[test]
+fn writes_down_what_was_said() {
+    let session = Session::new(WORKING);
+    let history = || String::from_utf8(session.ztt(&["history"]).stdout).unwrap();
+    assert_eq!(history(), "");
+    session.run("start");
+    session.wait_for_state("listening");
+    session.run("stop");
+    wait_for("text", || !history().is_empty());
+    let text = history();
+    assert!(text.starts_with("1  Mr. Quilter is the"), "{text}");
+    assert_eq!(text.lines().count(), 1);
+    // Notifications can be kept on disk by others.
+    assert!(!session.read("notifications").contains("Quilter"));
+}
+
+#[test]
+fn says_that_there_is_no_model() {
+    let session = Session::with_config(WORKING, "model = \"other\"");
+    session.wait_for_state("no-model");
+    let status = String::from_utf8(session.ztt(&["status"]).stdout).unwrap();
+    assert!(status.contains("ztt/models/other.gguf"), "{status}");
+    assert_eq!(session.ztt(&["start"]).status.code(), Some(1));
+    wait_for("notification", || {
+        session.read("notifications").contains("no model")
+    });
+    assert_eq!(session.microphones(), (0, 0));
+
+    fs::write(session.folder.join("ztt/config.toml"), CONFIG).unwrap();
+    session.run("reload");
+    assert_eq!(session.state(), "idle");
+}
+
+#[test]
+fn keeps_its_model_if_the_new_one_is_damaged() {
+    let session = Session::new(WORKING);
+    let models = session.folder.join("ztt/models");
+    let small = fs::read(models.join("small.gguf")).unwrap();
+    // The header of the second one is fine.
+    for (name, size) in [("header", 100), ("rest", small.len() / 2)] {
+        fs::write(models.join(format!("{name}.gguf")), &small[..size]).unwrap();
+        let config = format!("model = \"{name}\"\ndevice = \"cpu\"");
+        fs::write(session.folder.join("ztt/config.toml"), config).unwrap();
+        let output = session.ztt(&["reload"]);
+        assert_eq!(output.status.code(), Some(1), "{name}: {output:?}");
+        assert_eq!(session.state(), "idle");
+        let status = String::from_utf8(session.ztt(&["status"]).stdout).unwrap();
+        assert!(status.contains("\"model\":\"small\""), "{status}");
+    }
+}
+
+#[test]
 fn opens_the_microphone_only_from_start_to_stop() {
     let session = Session::new(WORKING);
     assert_eq!(session.state(), "idle");
@@ -169,10 +249,7 @@ fn opens_the_microphone_only_from_start_to_stop() {
     // The end of the last word.
     assert!(stopped.elapsed() >= Duration::from_millis(150));
     session.wait_for_state("idle");
-    // There is no engine yet, and nobody could tell from `stop`.
-    wait_for("notification", || {
-        session.read("notifications").contains("not be transcribed")
-    });
+    assert_eq!(session.microphones(), (1, 0));
 }
 
 #[test]
@@ -225,6 +302,7 @@ fn the_microphone_closes_when_the_daemon_is_killed() {
     // The next one replaces the socket that was left behind.
     session.daemon = ztt(&session.folder, &["daemon"]).spawn().unwrap();
     session.wait_until_ready();
+    session.wait_for_state("idle");
 }
 
 #[test]
@@ -232,7 +310,7 @@ fn reload_uses_the_new_config_or_says_what_is_wrong() {
     let session = Session::new(WORKING);
     fs::write(
         session.folder.join("ztt/config.toml"),
-        "microphone = \"-a b\"",
+        format!("{CONFIG}microphone = \"-a b\""),
     )
     .unwrap();
     session.run("reload");
@@ -373,6 +451,49 @@ fn ends_with_the_compositor() {
     session.compositor = None;
     assert_eq!(session.daemon.wait().unwrap().code(), Some(0));
     assert_eq!(session.microphones(), (1, 0));
+
+    // Also while there is something to transcribe.
+    let mut session = Session::new(WORKING);
+    session.run("start");
+    session.wait_for_state("listening");
+    std::thread::sleep(Duration::from_millis(350));
+    session.run("stop");
+    wait_for("closed microphone", || session.microphones() == (1, 0));
+    std::thread::sleep(Duration::from_millis(100));
+    session.compositor = None;
+    assert_eq!(session.daemon.wait().unwrap().code(), Some(0));
+}
+
+#[test]
+fn what_is_cancelled_while_it_is_transcribed_is_forgotten() {
+    let session = Session::new(WORKING);
+    let history = || String::from_utf8(session.ztt(&["history"]).stdout).unwrap();
+    session.run("start");
+    session.wait_for_state("listening");
+    session.run("stop");
+    session.wait_for_state("working");
+    wait_for("closed microphone", || session.microphones() == (1, 0));
+    session.run("cancel");
+    session.wait_for_state("idle");
+    assert_eq!(history(), "");
+    assert_eq!(session.read("notifications"), "");
+
+    // The next one is not cancelled too.
+    std::thread::sleep(Duration::from_millis(600));
+    session.run("start");
+    session.wait_for_state("listening");
+    session.run("stop");
+    wait_for("text", || !history().is_empty());
+}
+
+#[test]
+fn refuses_what_would_write_down_what_is_said() {
+    let folder = Path::new("/nonexistent");
+    for name in ["TRANSCRIBE_DUMP_DIR", "TRANSCRIBE_SORTFORMER_OFFLINE_DUMP"] {
+        let output = ztt(folder, &["daemon"]).env(name, "1").output().unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&output.stderr).contains(name));
+    }
 }
 
 #[test]

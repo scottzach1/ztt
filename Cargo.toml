@@ -22,3 +22,8 @@ unwrap_used = "warn"
 # A thread that died would leave the others waiting for it. systemd starts a new daemon.
 [profile.release]
 panic = "abort"
+
+# Otherwise the tests would wait for a model that runs without optimisation.
+[profile.dev.package.transcribe-cpp-sys]
+opt-level = 3
+debug = false

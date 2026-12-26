@@ -48,7 +48,8 @@ known to work with the NVIDIA driver, and #10 tries it.
 The daemon also makes itself "not dumpable". So the kernel makes no core dump of it, even
 without systemd, and other programs of the user cannot read its memory. Its programs,
 such as `parec`, make no core dumps either. If it panics, only
-the place in the code is logged, because the message can quote a text.
+the place in the code is logged, because the message can quote a text. It does not start if a
+`$TRANSCRIBE_…` variable is set, because transcribe.cpp then writes what it hears to files.
 
 ## The lock screen
 

@@ -17,6 +17,18 @@ fn folder(name: &str) -> Option<PathBuf> {
         .filter(|path| path.is_absolute())
 }
 
+fn in_home(variable: &str, default: &str) -> Result<PathBuf, String> {
+    folder(variable)
+        .or_else(|| folder("HOME").map(|home| home.join(default)))
+        .ok_or_else(|| "HOME is not an absolute path".into())
+}
+
+/// `name` has to be one that the config accepts.
+pub fn model(name: &str) -> Result<PathBuf, String> {
+    let file = format!("ztt/models/{name}.gguf");
+    Ok(in_home("XDG_DATA_HOME", ".local/share")?.join(file))
+}
+
 fn runtime_dir() -> Result<PathBuf, String> {
     folder("XDG_RUNTIME_DIR").ok_or_else(|| "XDG_RUNTIME_DIR is not an absolute path".into())
 }
@@ -43,10 +55,7 @@ pub fn compositor() -> Result<PathBuf, String> {
 
 /// The defaults if there is no file.
 pub fn read_config() -> Result<Config, String> {
-    let dir = folder("XDG_CONFIG_HOME")
-        .or_else(|| folder("HOME").map(|home| home.join(".config")))
-        .ok_or("HOME is not an absolute path")?;
-    let path = dir.join("ztt/config.toml");
+    let path = in_home("XDG_CONFIG_HOME", ".config")?.join("ztt/config.toml");
     let text = match fs::read_to_string(&path) {
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
         result => result.map_err(|error| format!("{}: {error}", path.display()))?,

@@ -15,6 +15,8 @@ logs=$(mktemp -d)
 trap 'rm -r "$logs"' EXIT
 
 code() {
+	ZTT_TEST_MODEL=$(dev/model.sh) || return 1
+	export ZTT_TEST_MODEL
 	cargo clippy --quiet --all-targets --locked -- -D warnings &&
 		cargo test --quiet --locked
 }
