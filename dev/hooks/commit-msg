@@ -1,0 +1,39 @@
+#!/bin/sh
+# Checks the commit message against CONTRIBUTING.md.
+# Enable with: git config core.hooksPath dev/hooks
+types='feat|fix|perf|refactor|test|docs|build|ci|chore|revert'
+scopes='core|audio|engine|typing|cli|dev|deps'
+
+# Git runs this before its own cleanup, so drop the `commit -v` diff, comments
+# and stray blank lines first.
+# With "committed" as well, the message is final, so nothing is let through.
+if [ "${2-}" = committed ]; then
+	message=$(cat "$1")
+else
+	message=$(sed '/^# -\{1,\} >8 -\{1,\}$/,$d' "$1" | git stripspace -s)
+	# Git itself refuses an empty message.
+	[ -n "$message" ] || exit 0
+fi
+
+subject=$(printf '%s\n' "$message" | sed -n 1p)
+case ${2-}$subject in
+	"Merge "* | "fixup! "* | "squash! "* | "amend! "*) exit 0 ;;
+esac
+
+fail() {
+	printf 'commit-msg: %s\n  %s\nSee CONTRIBUTING.md.\n' "$1" "$subject" >&2
+	exit 1
+}
+has() { printf '%s\n' "$message" | grep -Eq "$1"; }
+
+printf '%s\n' "$subject" | grep -Eq "^($types)(\(($scopes)\))?!?: [^[:space:]]" ||
+	fail "expected 'type(scope): summary' with a known type and scope"
+case $subject in *.) fail "drop the full stop" ;; esac
+[ "${#subject}" -le 72 ] || fail "subject is longer than 72 characters"
+[ -z "$(printf '%s\n' "$message" | sed -n 2p)" ] || fail "leave a blank line after the subject"
+has '^Testing: [^[:space:]]' || fail "add a 'Testing:' section saying how this was verified"
+! has '^Closes #[0-9]+.*#[0-9]' || fail "give each 'Closes' its own line, as GitHub only closes the first"
+has '^(Refs #[0-9]+(, #[0-9]+)*|Closes #[0-9]+)$' || fail "add the issue, as 'Refs #N' or 'Closes #N'"
+case ${subject%%: *} in
+	*!) has '^BREAKING CHANGE: [^[:space:]]' || fail "explain the break in a 'BREAKING CHANGE:' footer" ;;
+esac
