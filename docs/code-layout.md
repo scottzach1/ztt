@@ -19,6 +19,7 @@ crates/ztt/src/
   main.rs                 picks the command or the daemon
   cli.rs                  arguments, exit codes
   client.rs               talking to the daemon
+  files.rs                where the config, the sockets and the models are
   pick.rs                 choosing in a menu, copying
   daemon.rs               the main loop, carrying out effects
   socket.rs               lock, listener, clients
@@ -94,7 +95,8 @@ transcription and each text.
 ## Errors
 
 Functions return `Result<_, String>` with a message for the user, as in zbspwm and znip.
-Wrong usage and config are told apart from other failures for the exit code.
+Wrong usage and config are told apart from other failures for the exit code, unless it is
+the daemon that finds the mistake for `ztt reload`.
 
 ## Order of work
 

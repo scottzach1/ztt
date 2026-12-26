@@ -45,6 +45,11 @@ The model ran on the GPU with these, except the last three. The `RuntimeDirector
 were tried with a socket alone, and `Restart` was not tried. `MemoryDenyWriteExecute` is not
 known to work with the NVIDIA driver, and #10 tries it.
 
+The daemon also makes itself "not dumpable". So the kernel makes no core dump of it, even
+without systemd, and other programs of the user cannot read its memory. Its programs,
+such as `parec`, make no core dumps either. If it panics, only
+the place in the code is logged, because the message can quote a text.
+
 ## The lock screen
 
 River lets a virtual keyboard type into the lock screen, and ztt cannot see whether the

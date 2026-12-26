@@ -1,0 +1,23 @@
+//! `ztt`: the commands and the background process.
+#![forbid(unsafe_code)]
+
+mod cli;
+mod client;
+mod daemon;
+mod files;
+mod programs;
+mod recorder;
+mod socket;
+mod wake;
+
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    match cli::run(std::env::args_os().skip(1)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(failure) => {
+            eprintln!("ztt: {}", failure.message);
+            ExitCode::from(failure.code)
+        }
+    }
+}

@@ -18,3 +18,7 @@ panic = "warn"
 todo = "warn"
 undocumented_unsafe_blocks = "warn"
 unwrap_used = "warn"
+
+# A thread that died would leave the others waiting for it. systemd starts a new daemon.
+[profile.release]
+panic = "abort"

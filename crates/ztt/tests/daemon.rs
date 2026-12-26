@@ -1,0 +1,383 @@
+//! The real program, with stand-ins for the compositor, `parec` and `notify-send`.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::disallowed_methods,
+    reason = "it is a test"
+)]
+
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+/// Works until it is killed.
+const WORKING: &str = "while head -c 3200 /dev/zero; do sleep 0.05; done";
+/// `exec`, so that there is only one process.
+const SILENT: &str = "exec sleep 60";
+const MISSING: &str = "echo 'No such device' >&2; exit 1";
+
+struct Session {
+    folder: PathBuf,
+    compositor: Option<UnixListener>,
+    daemon: Child,
+}
+
+fn write_program(path: &Path, body: &str) {
+    fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn wait_for(what: &str, mut is_done: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !is_done() {
+        assert!(start.elapsed() < Duration::from_secs(10), "no {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn ztt(folder: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ztt"));
+    let path = std::env::var("PATH").unwrap();
+    command
+        .args(args)
+        .env("PATH", format!("{}/bin:{path}", folder.display()))
+        .env("TEST", folder)
+        .env("XDG_RUNTIME_DIR", folder)
+        .env("XDG_CONFIG_HOME", folder)
+        .env("WAYLAND_DISPLAY", "wayland-test")
+        .stdin(Stdio::null());
+    command
+}
+
+impl Session {
+    fn new(microphone: &str) -> Self {
+        static NUMBER: AtomicU32 = AtomicU32::new(0);
+        let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("ztt-test-{}-{number}", std::process::id()));
+        fs::create_dir_all(folder.join("bin")).unwrap();
+        fs::create_dir_all(folder.join("ztt")).unwrap();
+        for private in [folder.clone(), folder.join("ztt")] {
+            fs::set_permissions(private, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        write_program(
+            &folder.join("bin/parec"),
+            &format!("echo $$ >>\"$TEST/parec\"\necho \"$*\" >\"$TEST/arguments\"\n{microphone}"),
+        );
+        write_program(
+            &folder.join("bin/notify-send"),
+            "echo \"$*\" >>\"$TEST/notifications\"",
+        );
+        let compositor = UnixListener::bind(folder.join("wayland-test")).unwrap();
+        let daemon = ztt(&folder, &["daemon"]).spawn().unwrap();
+        let session = Self {
+            folder,
+            compositor: Some(compositor),
+            daemon,
+        };
+        session.wait_until_ready();
+        session
+    }
+
+    fn wait_until_ready(&self) {
+        wait_for("daemon", || self.ztt(&["status"]).status.success());
+    }
+
+    fn ztt(&self, args: &[&str]) -> Output {
+        ztt(&self.folder, args).output().unwrap()
+    }
+
+    fn run(&self, command: &str) {
+        let output = self.ztt(&[command]);
+        assert!(output.status.success(), "{command}: {output:?}");
+        assert!(output.stdout.is_empty() && output.stderr.is_empty());
+    }
+
+    fn state(&self) -> String {
+        let output = self.ztt(&["status"]);
+        assert!(output.status.success(), "{output:?}");
+        let status: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        status["state"].as_str().unwrap().into()
+    }
+
+    fn wait_for_state(&self, state: &str) {
+        wait_for(state, || self.state() == state);
+    }
+
+    fn read(&self, file: &str) -> String {
+        fs::read_to_string(self.folder.join(file)).unwrap_or_default()
+    }
+
+    /// How many microphones were opened, and how many of them are still open.
+    fn microphones(&self) -> (usize, usize) {
+        let all = self.read("parec");
+        let is_open = |pid: &&str| Path::new("/proc").join(pid).exists();
+        (all.lines().count(), all.lines().filter(is_open).count())
+    }
+
+    fn socket(&self) -> PathBuf {
+        self.folder.join("ztt/wayland-test.sock")
+    }
+
+    fn connect(&self) -> UnixStream {
+        let stream = UnixStream::connect(self.socket()).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        stream
+    }
+
+    /// What comes back for a request, until the daemon hangs up.
+    fn send(&self, request: &[u8]) -> String {
+        let mut stream = self.connect();
+        // It may hang up before it has everything.
+        let _ = stream.write_all(request);
+        let mut reply = Vec::new();
+        let _ = stream.read_to_end(&mut reply);
+        String::from_utf8(reply).unwrap()
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.daemon.kill();
+        let _ = self.daemon.wait();
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
+#[test]
+fn opens_the_microphone_only_from_start_to_stop() {
+    let session = Session::new(WORKING);
+    assert_eq!(session.state(), "idle");
+    assert_eq!(session.microphones(), (0, 0));
+    session.run("start");
+    session.wait_for_state("listening");
+    assert_eq!(session.microphones(), (1, 1));
+    // As a held hotkey does.
+    session.run("start");
+    assert_eq!(session.microphones(), (1, 1));
+    std::thread::sleep(Duration::from_millis(250));
+    let stopped = Instant::now();
+    session.run("stop");
+    wait_for("closed microphone", || session.microphones() == (1, 0));
+    // The end of the last word.
+    assert!(stopped.elapsed() >= Duration::from_millis(150));
+    session.wait_for_state("idle");
+    // There is no engine yet, and nobody could tell from `stop`.
+    wait_for("notification", || {
+        session.read("notifications").contains("not be transcribed")
+    });
+}
+
+#[test]
+fn cancel_closes_the_microphone_at_once() {
+    let session = Session::new(WORKING);
+    session.run("toggle");
+    session.wait_for_state("listening");
+    session.run("cancel");
+    assert_eq!(session.state(), "idle");
+    wait_for("closed microphone", || session.microphones() == (1, 0));
+    assert_eq!(session.read("notifications"), "");
+}
+
+#[test]
+fn reports_a_microphone_that_is_missing() {
+    let session = Session::new(MISSING);
+    session.run("start");
+    wait_for("notification", || {
+        session.read("notifications").contains("no sound")
+    });
+    assert_eq!(session.state(), "idle");
+    assert_eq!(session.microphones(), (1, 0));
+}
+
+#[test]
+fn reports_a_microphone_that_gives_nothing() {
+    let session = Session::new(SILENT);
+    session.run("start");
+    assert_eq!(session.state(), "opening");
+    wait_for("notification", || {
+        session.read("notifications").contains("no sound")
+    });
+    assert_eq!(session.state(), "idle");
+    wait_for("closed microphone", || session.microphones() == (1, 0));
+}
+
+#[test]
+fn the_microphone_closes_when_the_daemon_is_killed() {
+    let mut session = Session::new(WORKING);
+    session.run("start");
+    session.wait_for_state("listening");
+    session.daemon.kill().unwrap();
+    session.daemon.wait().unwrap();
+    wait_for("closed microphone", || session.microphones() == (1, 0));
+
+    let output = session.ztt(&["start"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not running"));
+
+    // The next one replaces the socket that was left behind.
+    session.daemon = ztt(&session.folder, &["daemon"]).spawn().unwrap();
+    session.wait_until_ready();
+}
+
+#[test]
+fn reload_uses_the_new_config_or_says_what_is_wrong() {
+    let session = Session::new(WORKING);
+    fs::write(
+        session.folder.join("ztt/config.toml"),
+        "microphone = \"-a b\"",
+    )
+    .unwrap();
+    session.run("reload");
+    session.run("start");
+    session.wait_for_state("listening");
+    assert!(session.read("arguments").ends_with(" --device=-a b\n"));
+    session.run("cancel");
+
+    fs::write(session.folder.join("ztt/config.toml"), "micro = 1").unwrap();
+    let output = session.ztt(&["reload"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("config.toml"));
+    assert_eq!(session.ztt(&["daemon"]).status.code(), Some(2));
+}
+
+#[test]
+fn only_the_owner_can_reach_the_socket() {
+    let session = Session::new(WORKING);
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&session.socket()), 0o600);
+    assert_eq!(mode(&session.folder.join("ztt/wayland-test.lock")), 0o600);
+
+    let second = session.ztt(&["daemon"]);
+    assert_eq!(second.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&second.stderr).contains("already running"));
+    assert_eq!(session.state(), "idle");
+
+    // Other users could replace what is in there, or the folder itself.
+    let is_refused = |why: &str| {
+        let output = session.ztt(&["daemon"]);
+        assert!(String::from_utf8_lossy(&output.stderr).contains(why));
+    };
+    let folder = session.folder.join("ztt");
+    for path in [&folder, &session.folder] {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o750)).unwrap();
+        is_refused("for you alone");
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    is_refused("already running");
+    fs::rename(&folder, session.folder.join("other")).unwrap();
+    symlink(session.folder.join("other"), &folder).unwrap();
+    is_refused("for you alone");
+
+    let mut elsewhere = ztt(&session.folder, &["status"]);
+    let output = elsewhere.env("WAYLAND_DISPLAY", "../wayland-test").output();
+    let error = String::from_utf8(output.unwrap().stderr).unwrap();
+    assert!(error.contains("not a plain name"), "{error}");
+}
+
+#[test]
+fn other_programs_cannot_read_the_memory() {
+    let session = Session::new(WORKING);
+    let proc = Path::new("/proc").join(session.daemon.id().to_string());
+    // The kernel also makes no core dump of such a process.
+    let error = fs::read(proc.join("environ")).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+}
+
+#[test]
+fn bad_requests_do_no_harm() {
+    let session = Session::new(WORKING);
+    for request in [
+        &b"\n"[..],
+        b"{\n",
+        b"\"fly\"\n",
+        b"\xff\n",
+        b"\"start\"\n\"start\"\n",
+    ] {
+        assert!(session.send(request).contains("Err"), "{request:?}");
+    }
+    // Without an answer, as it does not wait for the end.
+    let mut huge = vec![b'x'; 1 << 20];
+    huge.push(b'\n');
+    assert_eq!(session.send(&huge), "");
+    // Slow ones, more than there is room for, delay the others only until they are late.
+    let slow: Vec<_> = (0..40)
+        .map(|_| {
+            let mut stream = session.connect();
+            stream.write_all(b"\"sta").unwrap();
+            stream
+        })
+        .collect();
+    let start = Instant::now();
+    assert_eq!(session.state(), "idle");
+    assert!(start.elapsed() < Duration::from_millis(3500));
+    for mut stream in slow {
+        let _ = stream.read_to_end(&mut Vec::new());
+    }
+    assert_eq!(session.microphones(), (0, 0));
+}
+
+#[test]
+fn a_follower_gets_every_status() {
+    let session = Session::new(WORKING);
+    let mut follower = session.connect();
+    follower
+        .write_all(b"{\"status\":{\"follow\":true}}\n")
+        .unwrap();
+    let mut lines = BufReader::new(follower).lines();
+    let mut expect = |state: &str| {
+        let line = lines.next().unwrap().unwrap();
+        let state = format!("\"state\":\"{state}\"");
+        assert!(line.contains(&state), "{line}, not {state}");
+    };
+    expect("idle");
+    session.run("start");
+    expect("opening");
+    expect("listening");
+    session.run("cancel");
+    expect("idle");
+
+    let others: Vec<_> = (0..7)
+        .map(|_| {
+            let mut stream = session.connect();
+            stream
+                .write_all(b"{\"status\":{\"follow\":true}}\n")
+                .unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            stream
+        })
+        .collect();
+    let mut refused = ztt(&session.folder, &["status", "--follow"])
+        .spawn()
+        .unwrap();
+    wait_for("refusal", || refused.try_wait().unwrap().is_some());
+    assert_eq!(refused.wait().unwrap().code(), Some(1));
+    drop(others);
+    session.wait_for_state("idle");
+}
+
+#[test]
+fn ends_with_the_compositor() {
+    // `parec` would never notice by itself.
+    let mut session = Session::new(SILENT);
+    session.run("start");
+    wait_for("microphone", || session.microphones() == (1, 1));
+    session.compositor = None;
+    assert_eq!(session.daemon.wait().unwrap().code(), Some(0));
+    assert_eq!(session.microphones(), (1, 0));
+}
+
+#[test]
+fn refuses_wrong_usage() {
+    let output = ztt(Path::new("/nonexistent"), &["fly"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Usage"));
+}

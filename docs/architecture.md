@@ -97,12 +97,13 @@ not hear anything yet), `listening`, `working`, `loading`, `no-model`, `idle`.
 here, and with PipeWire. A process rather than the library, because it can always be
 killed, even when a microphone hangs, and needs no `unsafe`.
 
-The recorder polls the pipe and a channel from the main loop, and gives up when the
-main loop is gone. If the whole daemon dies, `parec` ends at its next write to the pipe.
+The recorder polls that pipe and another from the main loop, and gives up when the
+main loop is gone. If the whole daemon is killed, `parec` ends at its next write to the pipe,
+and if the microphone hangs, systemd ends it.
 Reads can end inside a sample, so up to three bytes wait for the next one.
 
 ```
-parec --raw --format=float32le --rate=16000 --channels=1 --latency-msec=20 [--device=NAME]
+parec --raw --format=float32le --rate=16000 --channels=1 --latency-msec=20 --client-name=ztt [--device=NAME]
 ```
 
 PulseAudio converts from the 32 kHz stereo of the C920. Two minutes take 7.7 MB.
