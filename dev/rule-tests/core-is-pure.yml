@@ -1,0 +1,17 @@
+id: core-is-pure
+valid:
+  - use std::collections::BTreeMap;
+  - "use std::{collections::BTreeMap, /* no time here */ mem};"
+  - "fn f() { std::mem::swap(a, b); }"
+  - "fn f() { format!(\"println!\"); }"
+invalid:
+  - use std::fs;
+  - use ::std::fs::read;
+  - use std::time::Instant;
+  - use std::path::Path;
+  - "use std::{collections::BTreeMap, process::Command};"
+  - "use std::{fs, mem};"
+  - "fn f() { std::env::var(\"HOME\"); }"
+  - "fn f() { ::std::process::exit(1); }"
+  - "fn f() { eprintln!(\"{text}\"); }"
+  - "fn f() { std::print!(\"x\"); }"

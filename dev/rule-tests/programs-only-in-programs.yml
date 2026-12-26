@@ -1,0 +1,17 @@
+id: programs-only-in-programs
+valid:
+  - "fn f() { std::process::exit(1); }"
+  - "fn f() { Command::parse(args); }"
+  - "use std::process::{ExitCode, id};"
+  - "use std::{io, process::{Child, Stdio}};"
+  - "fn f(command: ztt_core::message::Command) {}"
+invalid:
+  - "fn f() { Command::new(\"sh\"); }"
+  - "fn f() { std::process::Command::new(program); }"
+  - "use std::process::Command;"
+  - "use std::process::{Command as Run, ExitCode};"
+  - "use std::{io, process::Command as Run};"
+  - "use std::{io, process::{Command as Run, ExitCode}};"
+  - "use std::process::*;"
+  - "type Run = std::process::Command;"
+  - "fn f() { <process::Command>::new(program); }"

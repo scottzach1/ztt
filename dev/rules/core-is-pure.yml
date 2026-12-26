@@ -1,0 +1,22 @@
+id: core-is-pure
+language: rust
+severity: error
+message: core must not touch files, sockets, processes, time or the environment
+note: Let the ztt crate do it and pass the value in. See docs/architecture.md.
+files: [crates/core/src/**]
+utils:
+  outside-world:
+    kind: identifier
+    regex: ^(env|fs|io|net|os|path|process|thread|time)$
+rule:
+  any:
+    - kind: macro_invocation
+      has: { field: macro, regex: ^(std::)?e?print(ln)?$ }
+    - kind: scoped_identifier
+      regex: ^(::)?std::(env|fs|io|net|os|path|process|thread|time)$
+    - kind: scoped_use_list
+      all:
+        - has: { field: path, regex: ^(::)?std$ }
+        - has:
+            field: list
+            has: { matches: outside-world, stopBy: end }

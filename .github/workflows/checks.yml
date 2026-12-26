@@ -1,0 +1,30 @@
+name: checks
+
+on:
+  pull_request:
+  schedule:
+    # Weekly, to catch newly published advisories.
+    - cron: "17 18 * * 0"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One job, because GitHub rounds each job up to a whole minute.
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit that will land on main, with history for secret scans.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: dev/check.sh

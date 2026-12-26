@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stops a commit that contains a secret.
+gitleaks=${XDG_CACHE_HOME:-$HOME/.cache}/ztt-tools/bin/gitleaks
+sum=$(awk '$1 == "gitleaks" { print $2 }' dev/tools.txt)
+if ! echo "$sum  $gitleaks" | sha256sum --check --status 2>/dev/null; then
+	echo "pre-commit: gitleaks is missing, damaged or out of date, run dev/tools.sh" >&2
+	exit 1
+fi
+exec "$gitleaks" git --staged --no-banner --redact --verbose --log-level warn .

@@ -1,0 +1,23 @@
+id: programs-only-in-programs
+language: rust
+severity: error
+message: only programs.rs may start programs
+note: >-
+  ztt never runs a shell, and what was said never becomes an argument, where other users
+  could read it. One file makes that easy to check. See docs/security.md.
+ignores: [crates/ztt/src/programs.rs, crates/ztt/examples/**, crates/ztt/tests/**]
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: (^|::)Command::new$
+    - kind: scoped_identifier
+      regex: (^|::)process::Command$
+    # The same where a type is expected, such as in `type Run = process::Command`.
+    - kind: scoped_type_identifier
+      regex: (^|::)process::Command$
+    - kind: use_wildcard
+      has: { regex: '(^|::)process$' }
+    - kind: scoped_use_list
+      all:
+        - has: { field: path, regex: '(^|::)process$' }
+        - has: { field: list, has: { kind: identifier, regex: ^Command$, stopBy: end } }

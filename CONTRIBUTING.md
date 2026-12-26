@@ -56,20 +56,38 @@ Leave the scope out when a change is project-wide. If it needs two scopes, it
 is probably two commits. Mark a breaking change with `!`, as in `feat(cli)!:`,
 and explain it in a `BREAKING CHANGE:` footer, which the hook also requires.
 
-A hook checks this. Enable it once per clone:
+Hooks check the message, and look for secrets before each commit. Set them up once
+per clone:
 
 ```sh
 git config core.hooksPath dev/hooks
+dev/tools.sh
 ```
+
+## Checks
+
+`dev/check.sh` runs everything that CI runs. It must pass before review.
+
+When a mistake turns up that could happen again, add a rule for it with the fix:
+
+1. Use a Clippy lint if one exists, in `Cargo.toml`.
+2. To ban a function or type everywhere, use `disallowed-methods` or
+   `disallowed-types` in `clippy.toml`.
+3. For a pattern, or a rule for one crate, add an ast-grep rule in `dev/rules`
+   with good and bad examples in `dev/rule-tests`.
+
+The message must say why, and what to do instead. To make an exception, silence the
+rule on that line and give the reason.
 
 ## Changes
 
 1. Branch from `main` as `type/short-name`, for example `feat/recording`.
 2. Commit in small steps that each build and pass the tests.
-3. Review the full diff locally with Gemini Neon, or Claude Fable when Neon is not
+3. Run `dev/check.sh`.
+4. Review the full diff locally with Gemini Neon, or Claude Fable when Neon is not
    available, and deal with the findings.
-4. Open a pull request that links its issue. Its title follows the same format.
-5. Once approved, rebase onto `main`, push the branch again, then fast-forward
+5. Open a pull request that links its issue. Its title follows the same format.
+6. Once approved, rebase onto `main`, push the branch again, then fast-forward
    `main` and push it. GitHub marks the pull request as merged.
 
 Do not use GitHub's merge button. Its rebase option recreates the commits
@@ -81,5 +99,3 @@ git switch main && git merge --ff-only feat/recording && git push
 
 Feature branches may be force-pushed freely. Rewrite `main` only on purpose,
 and with `--force-with-lease`.
-
-When a mistake turns up that could happen again, add a check for it with the fix.

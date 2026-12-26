@@ -1,0 +1,13 @@
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true
+
+# The main loop also has to hear `stop` and `cancel`, so it may not wait. Commands and other
+# threads can allow these with a reason.
+disallowed-methods = [
+	{ path = "std::process::Command::output", reason = "blocks the main loop, use spawn" },
+	{ path = "std::process::Command::status", reason = "blocks the main loop, use spawn" },
+	{ path = "std::process::Child::wait", reason = "blocks the main loop, use try_wait" },
+	{ path = "std::process::Child::wait_with_output", reason = "blocks the main loop, use try_wait" },
+	{ path = "std::thread::sleep", reason = "blocks the main loop, use a deadline" },
+	{ path = "std::thread::JoinHandle::join", reason = "blocks the main loop, use a channel" },
+]
