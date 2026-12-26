@@ -32,7 +32,8 @@ crates/ztt/src/
   wake.rs                 how threads wake up the main loop
 
 dist/ztt.service
-dev/headless.sh           the whole program in a private river
+crates/ztt/examples/hold.rs   a keyboard for the script below
+dev/headless.sh           dictating into real windows in a private river
 ```
 
 ## Types that hold it together

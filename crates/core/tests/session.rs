@@ -372,6 +372,22 @@ fn a_model_that_hangs_while_it_loads() {
 }
 
 #[test]
+fn a_compositor_that_hangs() {
+    let mut test = Test::new();
+    test.dictate(1);
+    test.hears("hello");
+    let start = test.now;
+    assert_eq!(
+        test.tick(),
+        [Effect::CancelTyping, Effect::Notify(Notice::TypingFailed)]
+    );
+    assert_eq!(test.now, start + 10_300, "it has six keys");
+    assert_eq!(test.session.deadline(), None);
+    assert_eq!(test.event(Event::Typed(Err("hung up".into()))), []);
+    assert_eq!(test.state(), State::Idle);
+}
+
+#[test]
 fn what_is_incomplete_is_kept_but_not_typed() {
     let mut test = Test::new();
     test.dictate(1);

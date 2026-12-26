@@ -9,6 +9,7 @@ mod files;
 mod programs;
 mod recorder;
 mod socket;
+mod typist;
 mod wake;
 
 use std::process::ExitCode;

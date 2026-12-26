@@ -192,7 +192,9 @@ as é to unused function keys, F13 and up, for each text. That worked in foot an
 Until then, a text with any other character is not typed at all, but kept in the
 history with a notification.
 
-The typist checks before every key whether it was cancelled, and lets go of shift at the end.
+To cancel, the daemon hangs up, which also works if the compositor does not answer. The
+compositor then removes the keyboard, and with it a shift that was down. Typing has 10 seconds,
+and 50 ms for each key.
 The keymap goes through a memfd, not a file.
 
 ## Dictionary
@@ -264,7 +266,7 @@ and without systemd the next daemon replaces a socket whose lock is free.
 | Crate | For |
 |---|---|
 | `transcribe-cpp` | Speech recognition |
-| `wayland-client`, `wayland-protocols-misc` | The virtual keyboard |
+| `wayland-client`, `wayland-protocols-misc`, `wayland-backend` | The virtual keyboard |
 | `toml`, `serde`, `serde_json` | Config and messages |
 | `rustix` | Polling, locks, memfd, the user's id |
 | `sha2` | Checksums of models |
@@ -277,7 +279,8 @@ No async runtime and no HTTP library. Programs: `parec`, and if used, `curl`,
 | Level | What | When |
 |---|---|---|
 | Unit | `core`: every order of events, config, replacements, keys, damaged messages | Every change |
-| Headless | A real river, with a script in place of `parec` that plays known speech, and foot and Chrome that record what they get | Every change locally. In CI without Chrome and with a small model |
+| Headless | A real river, with a script in place of `parec` that plays known speech, a held hotkey, and Ghostty and Chrome that show what they get. It is `dev/headless.sh` | Changes to the daemon, engine or typing, by hand |
+| Program | The real program and engine with a small model, and stand-ins for `parec`, `notify-send` and the compositor | Every change, also in CI |
 | Fuzz | Config, messages, replacements | Once, in the review before daily use |
 | Real session | A real voice and the C920, the GPU, the lock screen, suspend | Every milestone |
 
@@ -292,6 +295,7 @@ Checked on 2026-12-27 on the Ryzen 5900X and RTX 3080, with river 0.5.2.
 | Silence and noise give no text | Three seconds of each, all three models |
 | A vocabulary fixes 5 of 9 long words that were missed | The same clips, with the missing word as the only term |
 | The Rust crate builds with Vulkan in 98 s and gives the same text | A small program |
+| ztt types all 95 characters into Ghostty, and into Chrome on Wayland and XWayland, while super is still held | `dev/headless.sh`, twice |
 | Typing works in foot and in Chrome on Wayland and XWayland, also é on F13 | A prototype in C, in a headless river. Chrome twice for each case, foot once |
 | Super on another keyboard changes nothing, held or let go in the pause or while typing | The same, with a hotkey on one of the typed letters |
 | Sending modifiers is enough for the keymap, without pressing shift | The same |
@@ -306,7 +310,7 @@ Checked on 2026-12-27 on the Ryzen 5900X and RTX 3080, with river 0.5.2.
 |---|---|
 | The first word is cut off | `status` tells when the microphone is ready. #17 tries it with a real voice. If it is bad, add a sound |
 | The model is worse with a real room and accent | Models can be exchanged. #17 |
-| Windows other than those tested lose characters | #9 tests Chrome and foot, #17 the rest. The pause can be made longer |
+| Windows other than those tested lose characters | `dev/headless.sh` tests Chrome and Ghostty, #17 the rest. The pause can be made longer |
 | transcribe.cpp is young and changes quickly | Only `engine` uses it, at a fixed version |
 | A damaged model file attacks the C++ code | Checksums, and a service that can do little |
 | The build is slow in CI | Keep the build of the engine between runs |

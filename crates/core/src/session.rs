@@ -25,6 +25,9 @@ const NO_SOUND: Millis = 3_000;
 /// And as long as the recording. A CPU took 6 seconds for 105 of speech.
 const TRANSCRIBING: Millis = 30_000;
 const CANCELLING: Millis = 10_000;
+/// And `EACH_KEY`, which takes 3 when the compositor is not busy.
+const TYPING: Millis = 10_000;
+const EACH_KEY: Millis = 50;
 /// Far more than it needs, as the shaders can be new and the disk slow.
 const LOADING: Millis = 300_000;
 
@@ -165,7 +168,9 @@ enum Kind {
         deadline: Millis,
         ended: Option<Notice>,
     },
-    Typing,
+    Typing {
+        deadline: Millis,
+    },
 }
 
 /// While `start` does nothing.
@@ -267,7 +272,8 @@ impl Session {
         let recording = recording.map(|recording| recording.since + self.patience(recording));
         let work = self.work.as_ref().and_then(|work| match work.kind {
             Kind::Transcribing { deadline, .. } => Some(deadline),
-            Kind::Typing => None,
+            // Hanging up always works.
+            Kind::Typing { deadline } => (!work.cancelled).then_some(deadline),
         });
         let loading = self.loading.as_ref().map(|loading| loading.deadline);
         recording.into_iter().chain(work).chain(loading).min()
@@ -293,7 +299,7 @@ impl Session {
                 }
             }
             Event::Recorded(take, recorded) => self.recorded(take, recorded, now, &mut effects),
-            Event::Transcribed(result) => self.transcribed(result, &mut effects),
+            Event::Transcribed(result) => self.transcribed(result, now, &mut effects),
             Event::Typed(result) => {
                 let cancelled = self.work.take().is_none_or(|work| work.cancelled);
                 if result.is_err() && !cancelled {
@@ -328,7 +334,7 @@ impl Session {
             }
             Command::Status { .. } => Ok(Answer::Status(self.status())),
             Command::History => Ok(Answer::History(self.history.entries())),
-            Command::Type(number) => self.type_again(number, effects).map(|()| Answer::Done),
+            Command::Type(number) => self.type_again(number, now, effects).map(|()| Answer::Done),
             Command::Text(number) => self
                 .history
                 .text(number)
@@ -424,7 +430,7 @@ impl Session {
                     *deadline = now.max(*deadline) + CANCELLING;
                     Effect::CancelTranscription
                 }
-                Kind::Typing => Effect::CancelTyping,
+                Kind::Typing { .. } => Effect::CancelTyping,
             });
         }
     }
@@ -436,13 +442,18 @@ impl Session {
         });
     }
 
-    fn type_again(&mut self, number: Option<u64>, effects: &mut Vec<Effect>) -> Result<(), String> {
+    fn type_again(
+        &mut self,
+        number: Option<u64>,
+        now: Millis,
+        effects: &mut Vec<Effect>,
+    ) -> Result<(), String> {
         if self.work.is_some() {
             return Err("still working on a dictation".into());
         }
         let keys = self.keys(self.history.text(number)?);
         let keys = keys.map_err(|_| Notice::CannotType.message())?;
-        self.type_keys(keys, effects);
+        self.type_keys(keys, now, effects);
         Ok(())
     }
 
@@ -451,9 +462,11 @@ impl Session {
         keys(&format!("{text}{space}"))
     }
 
-    fn type_keys(&mut self, keys: Vec<Key>, effects: &mut Vec<Effect>) {
+    fn type_keys(&mut self, keys: Vec<Key>, now: Millis, effects: &mut Vec<Effect>) {
         self.work = Some(Work {
-            kind: Kind::Typing,
+            kind: Kind::Typing {
+                deadline: now + TYPING + EACH_KEY * keys.len() as Millis,
+            },
             cancelled: false,
         });
         effects.push(Effect::Type(keys));
@@ -505,7 +518,12 @@ impl Session {
         }
     }
 
-    fn transcribed(&mut self, result: Result<Transcript, String>, effects: &mut Vec<Effect>) {
+    fn transcribed(
+        &mut self,
+        result: Result<Transcript, String>,
+        now: Millis,
+        effects: &mut Vec<Effect>,
+    ) {
         let Some(Work {
             kind: Kind::Transcribing { ended, .. },
             cancelled: false,
@@ -527,7 +545,7 @@ impl Session {
         match (ended, keys) {
             (Some(notice), _) => effects.push(Effect::Notify(notice)),
             (None, Err(_)) => effects.push(Effect::Notify(Notice::CannotType)),
-            (None, Ok(keys)) => self.type_keys(keys, effects),
+            (None, Ok(keys)) => self.type_keys(keys, now, effects),
         }
     }
 
@@ -640,20 +658,27 @@ impl Session {
                 ]);
             }
         }
-        if let Some(work) = self.work.as_mut()
-            && let Kind::Transcribing { deadline, .. } = &mut work.kind
-            && now >= *deadline
-        {
-            if work.cancelled {
-                effects.push(Effect::Abort);
-            } else {
-                work.cancelled = true;
-                *deadline = now + CANCELLING;
-                effects.extend([
-                    Effect::CancelTranscription,
-                    Effect::Notify(Notice::TookTooLong),
-                ]);
+        let Some(work) = self.work.as_mut() else {
+            return;
+        };
+        match &mut work.kind {
+            Kind::Transcribing { deadline, .. } if now >= *deadline => {
+                if work.cancelled {
+                    effects.push(Effect::Abort);
+                } else {
+                    work.cancelled = true;
+                    *deadline = now + CANCELLING;
+                    effects.extend([
+                        Effect::CancelTranscription,
+                        Effect::Notify(Notice::TookTooLong),
+                    ]);
+                }
             }
+            Kind::Typing { deadline } if now >= *deadline && !work.cancelled => {
+                work.cancelled = true;
+                effects.extend([Effect::CancelTyping, Effect::Notify(Notice::TypingFailed)]);
+            }
+            _ => {}
         }
     }
 

@@ -49,7 +49,8 @@ The daemon also makes itself "not dumpable". So the kernel makes no core dump of
 without systemd, and other programs of the user cannot read its memory. Its programs,
 such as `parec`, make no core dumps either. If it panics, only
 the place in the code is logged, because the message can quote a text. It does not start if a
-`$TRANSCRIBE_…` variable is set, because transcribe.cpp then writes what it hears to files.
+`$TRANSCRIBE_…` variable is set, because transcribe.cpp then writes what it hears to files,
+or `$WAYLAND_DEBUG`, which logs every key.
 
 ## The lock screen
 

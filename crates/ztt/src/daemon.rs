@@ -17,6 +17,7 @@ use crate::cli::Failure;
 use crate::engine::Engine;
 use crate::recorder::Recording;
 use crate::socket::Socket;
+use crate::typist::Typist;
 use crate::wake::{Inbox, Outbox, channel};
 use crate::{files, programs};
 
@@ -26,12 +27,14 @@ pub enum Message {
     Recorded(Take, Recorded, Vec<f32>),
     Loaded(Loaded),
     Transcribed(Result<Transcript, String>),
+    Typed(Result<(), String>),
 }
 
 struct Daemon {
     session: Session,
     socket: Socket,
     engine: Engine,
+    typist: Typist,
     outbox: Outbox<Message>,
     since: Instant,
     recordings: HashMap<Take, Recording>,
@@ -60,6 +63,7 @@ pub fn run() -> Result<(), Failure> {
         session,
         socket,
         engine: Engine::start(outbox.clone())?,
+        typist: Typist::start(outbox.clone())?,
         outbox,
         since: Instant::now(),
         recordings: HashMap::new(),
@@ -76,7 +80,7 @@ pub fn run() -> Result<(), Failure> {
 /// Libraries read these by themselves, and write to the disk or the journal what was said.
 fn refuse_debugging() -> Result<(), String> {
     let mut names = std::env::vars_os().filter_map(|(name, _)| name.into_string().ok());
-    match names.find(|name| name.starts_with("TRANSCRIBE_")) {
+    match names.find(|name| name.starts_with("TRANSCRIBE_") || name == "WAYLAND_DEBUG") {
         Some(name) => Err(format!("${name} is set, which could reveal what is said")),
         None => Ok(()),
     }
@@ -159,6 +163,15 @@ impl Daemon {
                     }
                     self.handle(Event::Transcribed(result));
                 }
+                Message::Typed(result) => {
+                    let was_cancelled = self.typist.finish();
+                    if let Err(error) = &result
+                        && !was_cancelled
+                    {
+                        eprintln!("ztt: cannot type: {error}");
+                    }
+                    self.handle(Event::Typed(result));
+                }
             }
         }
         self.socket.flush();
@@ -231,9 +244,13 @@ impl Daemon {
                 self.engine.transcribe(samples, vocabulary);
             }
             Effect::CancelTranscription => self.engine.cancel(),
-            // #8 replaces this with the typist.
-            Effect::Type(_) => return Some(Event::Typed(Err("cannot type yet".into()))),
-            Effect::CancelTyping => {}
+            Effect::Type(keys) => {
+                if let Err(error) = self.typist.press(keys) {
+                    eprintln!("ztt: cannot type: {error}");
+                    return Some(Event::Typed(Err(error)));
+                }
+            }
+            Effect::CancelTyping => self.typist.cancel(),
             Effect::Reply(client, result) => self.reply(client, result),
             Effect::Status(status) => {
                 if let Some(line) = line(Ok(Answer::Status(status))) {

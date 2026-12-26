@@ -9,6 +9,10 @@ publish = false
 rustix = { version = "1.1.7", features = ["event", "fs", "process"] }
 # Without `vulkan` it builds without the tools for shaders, and only uses the CPU.
 transcribe-cpp = { version = "0.6.0", default-features = false }
+# Only for `log`. Without it, it prints an error of its own each time that ztt hangs up.
+wayland-backend = { version = "0.3.17", features = ["log"] }
+wayland-client = "0.31.15"
+wayland-protocols-misc = { version = "0.3.12", features = ["client"] }
 ztt-core = { path = "../core" }
 
 [dev-dependencies]
