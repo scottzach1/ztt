@@ -220,6 +220,11 @@ fn writes_down_what_was_said() {
     wait_for("text", || !history().is_empty());
     let text = history();
     assert!(text.starts_with("1  Mr. Quilter is the"), "{text}");
+    let status = String::from_utf8(session.ztt(&["status"]).stdout).unwrap();
+    assert!(
+        status.contains("\"vocabulary\":false"),
+        "this model has none"
+    );
     assert_eq!(text.lines().count(), 1);
     // The text is not in the notification, which others could keep on disk.
     wait_for("notification", || {
@@ -227,6 +232,94 @@ fn writes_down_what_was_said() {
             == "--app-name=ztt ztt The text could not be typed. It is in the history.\n"
     });
     assert_eq!(session.state(), "idle");
+}
+
+#[test]
+fn earlier_ones_can_be_typed_and_copied() {
+    let session = Session::with_config(
+        WORKING,
+        &format!("{CONFIG}history = 2\nmenu = [\"menu\", \"-x\"]\n"),
+    );
+    session.wait_for_state("idle");
+    let menu = |body: &str| {
+        let body = format!("echo \"$*\" >\"$TEST/menu\"; cat >>\"$TEST/menu\"; {body}");
+        write_program(&session.folder.join("bin/menu"), &body);
+    };
+    let code = |args: &[&str]| session.ztt(args).status.code();
+    write_program(
+        &session.folder.join("bin/wl-copy"),
+        "echo \"$*\" >\"$TEST/copied\"; cat >>\"$TEST/copied\"",
+    );
+    menu("exit 0");
+    for args in [&["pick"][..], &["type"], &["copy"]] {
+        assert_eq!(code(args), Some(1), "there is nothing yet");
+    }
+    assert_eq!(session.read("menu"), "");
+    for args in [["type", "x"], ["copy", "-1"]] {
+        assert_eq!(code(&args), Some(2));
+    }
+
+    let text =
+        "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel.";
+    for number in 1..=3 {
+        session.run("start");
+        session.wait_for_state("listening");
+        // Not so soon that it counts as a repeat of the key.
+        std::thread::sleep(Duration::from_millis(350));
+        session.run("stop");
+        let number = format!("{number}  ");
+        wait_for("text", || {
+            let history = session.ztt(&["history"]).stdout;
+            history.starts_with(number.as_bytes())
+        });
+        session.wait_for_state("idle");
+        std::thread::sleep(Duration::from_millis(350));
+    }
+
+    // Closed without a choice, which rofi and fuzzel tell in different ways.
+    for body in ["exit 0", "exit 1", "exit 2"] {
+        menu(body);
+        assert_eq!(code(&["pick"]), Some(3), "{body}");
+    }
+    assert_eq!(session.read("menu"), format!("-x\n3  {text}\n2  {text}\n"));
+    menu("echo '2  anything'; exit 10");
+    assert_eq!(code(&["pick"]), Some(0));
+    let copied = format!("--sensitive --type text/plain;charset=utf-8\n{text}");
+    assert_eq!(session.read("copied"), copied);
+    menu("echo '1  gone'; exit 10");
+    assert_eq!(code(&["pick"]), Some(1));
+    menu("exit 127");
+    assert_eq!(code(&["pick"]), Some(1));
+    for told in ["could not be copied", "menu failed"] {
+        wait_for(told, || session.read("notifications").contains(told));
+    }
+
+    // The compositor is not real, so typing fails, but it was tried.
+    let tries = || session.read("notifications").matches("typed").count();
+    wait_for("three failures", || tries() == 3);
+    menu("echo '3  x'");
+    assert_eq!(code(&["pick"]), Some(0));
+    wait_for("a fourth failure", || tries() == 4);
+    session.wait_for_state("idle");
+    assert_eq!(code(&["type", "2"]), Some(0));
+    wait_for("a fifth failure", || tries() == 5);
+
+    session.wait_for_state("idle");
+    menu("echo '1  gone'");
+    assert_eq!(code(&["pick"]), Some(1));
+    wait_for("advice", || session.read("notifications").contains("Alt+1"));
+
+    session.run("clear");
+    assert_eq!(code(&["copy"]), Some(1));
+
+    session.end_compositor();
+    wait_for("end", || code(&["status"]) == Some(1));
+    assert_eq!(code(&["pick"]), Some(1));
+    fs::write(session.folder.join("ztt/config.toml"), "micro = 1").unwrap();
+    assert_eq!(code(&["pick"]), Some(2));
+    for told in ["does not answer", "mistake in the config"] {
+        wait_for(told, || session.read("notifications").contains(told));
+    }
 }
 
 #[test]

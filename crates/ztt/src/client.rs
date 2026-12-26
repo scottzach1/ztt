@@ -12,49 +12,77 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The daemon answers at once, unless it has to load a model.
 const PATIENCE: Duration = Duration::from_secs(5);
 
+/// Asks once.
+pub fn ask(command: &Command) -> Result<Answer, String> {
+    let mut answers = Answers::to(command)?;
+    answers.next()
+}
+
+/// Prints what comes back.
 pub fn run(command: &Command) -> Result<(), String> {
-    let mut stream = UnixStream::connect(files::socket()?).map_err(|error| match error.kind() {
-        ErrorKind::NotFound | ErrorKind::ConnectionRefused => {
-            "the daemon is not running. Start it with `systemctl --user restart ztt.service`".into()
+    let mut answers = Answers::to(command)?;
+    show(answers.next()?)?;
+    if matches!(command, Command::Status { follow: true }) {
+        // The next one can take hours.
+        let stream = answers.replies.get_ref();
+        stream.set_read_timeout(None).map_err(failed)?;
+        loop {
+            show(answers.next()?)?;
         }
-        _ => format!("cannot reach the daemon: {error}"),
-    })?;
-    let failed = |error: io::Error| match error.kind() {
+    }
+    Ok(())
+}
+
+fn failed(error: io::Error) -> String {
+    match error.kind() {
         ErrorKind::WouldBlock => "the daemon does not answer".into(),
         _ => format!("lost the daemon: {error}"),
-    };
-    let is_slow = matches!(command, Command::Use(_) | Command::Reload);
-    let is_endless = matches!(command, Command::Status { follow: true });
-    stream
-        .set_write_timeout(Some(PATIENCE))
-        .and_then(|()| stream.set_read_timeout((!is_slow).then_some(PATIENCE)))
-        .and_then(|()| stream.write_all(to_line(command).unwrap_or_default().as_bytes()))
-        .map_err(failed)?;
+    }
+}
 
-    let mut replies = BufReader::new(stream);
-    let mut is_first = true;
-    loop {
+struct Answers {
+    replies: BufReader<UnixStream>,
+    is_checked: bool,
+}
+
+impl Answers {
+    fn to(command: &Command) -> Result<Self, String> {
+        let mut stream =
+            UnixStream::connect(files::socket()?).map_err(|error| match error.kind() {
+                ErrorKind::NotFound | ErrorKind::ConnectionRefused => {
+                    "the daemon is not running. Start it with `systemctl --user restart ztt.service`"
+                        .into()
+                }
+                _ => format!("cannot reach the daemon: {error}"),
+            })?;
+        let is_slow = matches!(command, Command::Use(_) | Command::Reload);
+        let line = to_line(command)?;
+        stream
+            .set_write_timeout(Some(PATIENCE))
+            .and_then(|()| stream.set_read_timeout((!is_slow).then_some(PATIENCE)))
+            .and_then(|()| stream.write_all(line.as_bytes()))
+            .map_err(failed)?;
+        Ok(Self {
+            replies: BufReader::new(stream),
+            is_checked: false,
+        })
+    }
+
+    fn next(&mut self) -> Result<Answer, String> {
         let mut line = String::new();
-        if replies.read_line(&mut line).map_err(failed)? == 0 {
+        if self.replies.read_line(&mut line).map_err(failed)? == 0 {
             return Err("the daemon ended".into());
         }
         let reply: Reply = from_line(&line)?;
-        if is_first && reply.version != VERSION {
+        if reply.version != VERSION && !self.is_checked {
             eprintln!(
                 "ztt: the daemon has version {} and this is {VERSION}. \
                  Run `systemctl --user restart ztt.service`",
                 reply.version
             );
         }
-        show(reply.result?)?;
-        if !is_endless {
-            return Ok(());
-        }
-        if is_first {
-            // The next one can take hours.
-            replies.get_ref().set_read_timeout(None).map_err(failed)?;
-        }
-        is_first = false;
+        self.is_checked = true;
+        reply.result
     }
 }
 

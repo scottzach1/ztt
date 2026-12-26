@@ -70,7 +70,7 @@ microphone = ""         # the name of a PulseAudio source, or the default one
 max_seconds = 120       # a recording ends by itself, at most 600
 trailing_space = true   # so that the next dictation does not stick to this one
 history = 50            # at most 500, or 0 for none
-menu = ["rofi", "-dmenu", "-i", "-p", "ztt"]  # or fuzzel
+menu = ["fuzzel", "--dmenu", "--prompt", "ztt "]  # or rofi
 
 # Names and jargon that the model should expect. Not every model can.
 vocabulary = ["vetaur", "zbspwm", "Supabase"]

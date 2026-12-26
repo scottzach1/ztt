@@ -21,6 +21,22 @@ pub fn parec(microphone: &str) -> io::Result<Child> {
     command.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()
 }
 
+/// A menu that the user has chosen. It gets the lines and gives back one.
+pub fn menu(words: &[String]) -> io::Result<Child> {
+    let (program, args) = words.split_first().ok_or(io::ErrorKind::InvalidInput)?;
+    let mut command = Command::new(program);
+    command.args(args);
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()
+}
+
+/// It stays in the background, so it must not keep the output of the command open.
+pub fn copy() -> io::Result<Child> {
+    let mut command = Command::new("wl-copy");
+    command.args(["--sensitive", "--type", "text/plain;charset=utf-8"]);
+    command.stdin(Stdio::piped()).stdout(Stdio::null());
+    command.stderr(Stdio::null()).spawn()
+}
+
 pub fn notify(message: &'static str) -> io::Result<Child> {
     let mut command = Command::new("notify-send");
     command.args(["--app-name=ztt", "ztt", message]);

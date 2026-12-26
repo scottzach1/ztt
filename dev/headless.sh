@@ -4,8 +4,8 @@
 #
 # Recorded speech takes the place of the microphone, and a replacement turns it into every
 # character on the keyboard. Super + d is held on another keyboard, as when holding to talk.
-# Needs river, zbspwm, ghostty, jq, and Chrome for its windows. The real session is not
-# touched.
+# Needs river, zbspwm, ghostty, fuzzel, wl-clipboard, jq, and Chrome for its windows. The real
+# session is not touched.
 # shellcheck disable=SC2016,SC2329 # until_true and one run what is in the strings.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -88,6 +88,31 @@ one() (
 	until_true '[ "$(content)" = "$expected|" ]' || fail "typed: $(content)"
 	exec 3>&-
 	wait "$held"
+
+	# Cancel it in the middle, and type it again. Then nothing is held down, such as shift.
+	ztt type
+	sleep 0.35
+	ztt cancel
+	until_true '[ "$(state)" = idle ]' || fail "it does not stop"
+	ztt type
+	until_true '[[ $(content) == *"$expected|" ]]' || fail "after cancel: $(content)"
+	typed=$(content)
+	typed=${typed%|}
+	part=${typed#"$expected"}
+	part=${part%"$expected"}
+	[[ -n $part && $part != "$expected" && $expected == "$part"* ]] || fail "cancelled: $part"
+
+	# Type it again from the menu, once the window has the focus back, and copy it.
+	ztt pick &
+	sleep 1.5
+	"$hold" enter 50 </dev/null
+	until_true '[ "$(content)" = "$typed$expected|" ]' || fail "picked: $(content)"
+	ztt pick &
+	sleep 1.5
+	"$hold" alt+1 50 </dev/null
+	until_true '[ "$(wl-paste --no-newline)" = "${expected% }" ]' || fail "copied: $(wl-paste)"
+	[[ $(wl-paste --list-types) == *x-kde-passwordManagerHint* ]] || fail "the copy is not sensitive"
+
 	[ ! -s "$dir/fired" ] || fail "hotkeys: $(tr '\n' ' ' <"$dir/fired")"
 	# If they could not fire at all, that would mean nothing.
 	"$hold" super+e 50 </dev/null

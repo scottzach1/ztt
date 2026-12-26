@@ -1,7 +1,7 @@
 //! Holds a hotkey for a while on a keyboard of its own, for dev/headless.sh. The codes are
 //! those of a real keyboard, unlike with `wtype`, whose `d` is Escape for programs under XWayland.
-//! Super stays down until standard input ends.
-//! Usage: hold super+d|super+e MILLISECONDS
+//! The modifier stays down until standard input ends.
+//! Usage: hold super+d|super+e|alt+1|enter MILLISECONDS
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -27,9 +27,10 @@ xkb_types { include "complete" };
 xkb_compat { include "complete" };
 xkb_symbols { include "pc+us+inet(evdev)" };
 };"#;
-// From linux/input-event-codes.h, and the bit of super in a keymap.
-const LEFT_META: u32 = 125;
-const SUPER: u32 = 1 << 6;
+// The code from linux/input-event-codes.h, and the bit in a keymap.
+const SUPER: (u32, u32) = (125, 1 << 6);
+const ALT: (u32, u32) = (56, 1 << 3);
+const NONE: (u32, u32) = (0, 0);
 
 struct State;
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
@@ -49,9 +50,11 @@ delegate_noop!(State: ZwpVirtualKeyboardV1);
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let key = match args[1].as_str() {
-        "super+d" => 32,
-        "super+e" => 18,
+    let ((modifier, bit), key) = match args[1].as_str() {
+        "super+d" => (SUPER, 32),
+        "super+e" => (SUPER, 18),
+        "alt+1" => (ALT, 2),
+        "enter" => (NONE, 28),
         other => panic!("{other}?"),
     };
     let hold = args[2].parse().unwrap();
@@ -79,10 +82,14 @@ fn main() {
         queue.roundtrip(&mut State).unwrap();
         std::thread::sleep(Duration::from_millis(wait));
     };
-    step(LEFT_META, 1, SUPER, 100);
-    step(key, 1, SUPER, hold);
-    step(key, 0, SUPER, 0);
+    if modifier != 0 {
+        step(modifier, 1, bit, 100);
+    }
+    step(key, 1, bit, hold);
+    step(key, 0, bit, 0);
     // ztt types meanwhile.
     std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
-    step(LEFT_META, 0, 0, 0);
+    if modifier != 0 {
+        step(modifier, 0, 0, 0);
+    }
 }

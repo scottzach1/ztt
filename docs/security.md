@@ -68,8 +68,13 @@ screen is locked. Two things help:
   as it needs those of PulseAudio, Wayland and D-Bus. Code that takes it over could ask
   another program to use the network.
 - **Hibernating,** which writes the memory to disk.
+- **A menu that keeps its entries.** fuzzel only does that when it is told to.
 - **Copied text.** `wl-copy` keeps it, outside of the service, until something else is
   copied. Any program can then read it, and it can be swapped to disk.
+- **The history while it is shown.** `ztt pick` and the menu are outside of the service too,
+  so it can be swapped to disk while the menu is open.
+- **`ztt history` in a hotkey.** What a hotkey prints can go to a log file, as it does with
+  zbspwm here. Use `ztt pick`, which prints none of it.
 - **The compositor, PulseAudio, the menu and the locker.** ztt trusts them.
 
 ## Checks

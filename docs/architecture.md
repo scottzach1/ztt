@@ -223,7 +223,7 @@ added while the menu is open, and one that is gone is an error.
 `ztt pick` gives the menu one line for each, with the number first, and reads only the number
 of the line that comes back. Exit code 10, which rofi and fuzzel use for Alt+1, copies
 instead of typing. After the menu has closed, the pause for the keymap also gives the
-window time to get the focus back. #12 checks that with rofi in a headless river.
+window time to get the focus back. `dev/headless.sh` checks that with fuzzel.
 
 `ztt copy` runs `wl-copy --sensitive` with the text on its standard input, and its output
 closed, because it stays in the background.

@@ -4,7 +4,7 @@ use std::ffi::OsString;
 
 use ztt_core::message::Command;
 
-use crate::{client, daemon};
+use crate::{client, daemon, pick};
 
 const USAGE: &str = "\
 Usage: ztt COMMAND
@@ -13,7 +13,11 @@ Usage: ztt COMMAND
   toggle              tap to start, tap to stop
   cancel              stop everything: recording, transcribing and typing
   status [--follow]   what ztt is doing, as JSON
-  history             what was said, newest first
+  pick                choose an earlier dictation in a menu, to type or copy it
+  history             print them with their numbers, newest first
+  type [NUMBER]       type one again, or the newest
+  copy [NUMBER]       copy one, or the newest
+  clear               forget them all
   reload              read the config again, and load the model if it changed
   daemon              the background process, which systemd starts";
 
@@ -38,6 +42,11 @@ impl From<String> for Failure {
     }
 }
 
+fn parse(number: &str) -> Result<u64, Failure> {
+    let error = |_| Failure::usage(format!("{number:?} is not a number from `ztt history`"));
+    number.parse().map_err(error)
+}
+
 pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), Failure> {
     let args: Result<Vec<String>, _> = args.map(OsString::into_string).collect();
     let args = args.map_err(|_| Failure::usage("the arguments are not UTF-8"))?;
@@ -53,6 +62,12 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), Failure> {
         ["status"] => Command::Status { follow: false },
         ["status", "--follow"] => Command::Status { follow: true },
         ["history"] => Command::History,
+        ["pick"] => return pick::pick(),
+        ["copy"] => return Ok(pick::copy(None)?),
+        ["copy", number] => return Ok(pick::copy(Some(parse(number)?))?),
+        ["type"] => Command::Type(None),
+        ["type", number] => Command::Type(Some(parse(number)?)),
+        ["clear"] => Command::Clear,
         ["reload"] => Command::Reload,
         _ => return Err(Failure::usage(USAGE)),
     };

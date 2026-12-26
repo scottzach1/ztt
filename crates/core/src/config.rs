@@ -41,7 +41,7 @@ impl Default for Config {
             max_seconds: 120,
             trailing_space: true,
             history: 50,
-            menu: ["rofi", "-dmenu", "-i", "-p", "ztt"]
+            menu: ["fuzzel", "--dmenu", "--prompt", "ztt "]
                 .map(String::from)
                 .into(),
             vocabulary: Vec::new(),
