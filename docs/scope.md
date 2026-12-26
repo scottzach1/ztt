@@ -56,7 +56,8 @@ super + v
 ```
 
 Whatever locks the screen should run `ztt cancel` first, see
-[security](security.md#the-lock-screen). For hypridle: `lock_cmd = ztt cancel; hyprlock`.
+[security](security.md#the-lock-screen). For hypridle:
+`lock_cmd = timeout 1 ztt cancel; pidof hyprlock || hyprlock`.
 
 ## Config
 

@@ -1,6 +1,6 @@
 # Security
 
-**Status:** proposed in #1. Nothing here is implemented yet.
+**Status:** implemented up to #10. What later issues add is not.
 
 ztt runs as the logged-in user, can switch on the microphone, and can type into any
 window. What it hears can include private conversations and passwords.
@@ -26,24 +26,16 @@ window. What it hears can include private conversations and passwords.
 
 ## The service
 
-```ini
-PrivateNetwork=yes
-RestrictAddressFamilies=AF_UNIX
-ProtectSystem=strict
-ProtectHome=read-only
-NoNewPrivileges=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-MemorySwapMax=0
-LimitCORE=0
-RuntimeDirectory=ztt
-RuntimeDirectoryMode=0700
-Restart=on-failure
-```
+`dist/ztt.service` has the settings. The most important ones:
 
-The model ran on the GPU with these, except the last three. The `RuntimeDirectory` lines
-were tried with a socket alone, and `Restart` was not tried. `MemoryDenyWriteExecute` is not
-known to work with the NVIDIA driver, and #10 tries it.
+- **No network,** neither its own nor a socket for one.
+- **Nothing on disk to write to** but a cache for the shaders of the GPU's driver, which has
+  nothing of what was said.
+- **No swap and no core dumps.**
+- **No new privileges,** no memory that is writable and executable, no system calls that
+  ordinary services do not need.
+
+Parakeet runs on the RTX 3080 with all of them, as fast as without.
 
 The daemon also makes itself "not dumpable". So the kernel makes no core dump of it, even
 without systemd, and other programs of the user cannot read its memory. Its programs,

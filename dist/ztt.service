@@ -1,0 +1,43 @@
+[Unit]
+Description=Dictation
+Documentation=https://github.com/scottzach1/ztt
+ConditionEnvironment=WAYLAND_DISPLAY
+
+# River starts it, see the README. It ends with the compositor.
+[Service]
+ExecStart=%h/.local/bin/ztt daemon
+Restart=on-failure
+# Trying again does not help against a mistake in the config.
+RestartPreventExitStatus=2
+
+# What it hears stays here. See docs/security.md.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+MemorySwapMax=0
+LimitCORE=0
+
+# On disk, the daemon can only write to its CacheDirectory. The driver of the GPU keeps its
+# shaders there, without which each start would take seconds. The RuntimeDirectory, /tmp
+# and /dev/shm are in memory.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=disconnected
+RuntimeDirectory=ztt
+RuntimeDirectoryMode=0700
+CacheDirectory=ztt
+CacheDirectoryMode=0700
+Environment=__GL_SHADER_DISK_CACHE_PATH=%C/ztt
+UMask=0077
+
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
