@@ -69,6 +69,7 @@ device = "gpu"          # falls back to the CPU, or "cpu" to leave the GPU alone
 microphone = ""         # the name of a PulseAudio source, or the default one
 max_seconds = 120       # a recording ends by itself, at most 600
 trailing_space = true   # so that the next dictation does not stick to this one
+orb = true              # shows at the bottom of the screen that the microphone is open
 history = 50            # at most 500, or 0 for none
 menu = ["fuzzel", "--dmenu", "--prompt", "ztt "]  # or rofi
 
@@ -101,7 +102,7 @@ vocabulary = ["vetaur", "zbspwm", "Supabase"]
 | Text while you still speak | Not for now. It would have to be corrected in the window |
 | Commands by voice, meetings, reading aloud | Not planned |
 | Keeping recordings, or the history on disk | Not planned, on purpose |
-| A window, tray icon or settings screen | The config file, and Waybar |
+| A tray icon, or a window other than the orb | The config file, and Waybar |
 | Speech recognition over a network | Not planned, on purpose |
 | GNOME and KDE | They do not let programs type this way |
 | X11 | Voxtype |

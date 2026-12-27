@@ -10,6 +10,7 @@ use rustix::io::Errno;
 use ztt_core::session::{Millis, Recorded, Take};
 
 use crate::daemon::Message;
+use crate::orb::Loudness;
 use crate::programs;
 use crate::wake::Outbox;
 
@@ -24,11 +25,16 @@ pub struct Recording {
 }
 
 impl Recording {
-    pub fn start(take: Take, microphone: String, outbox: Outbox<Message>) -> io::Result<Self> {
+    pub fn start(
+        take: Take,
+        microphone: String,
+        outbox: Outbox<Message>,
+        loudness: Loudness,
+    ) -> io::Result<Self> {
         let (stop, control) = io::pipe()?;
         let thread = std::thread::Builder::new()
             .name("recorder".into())
-            .spawn(move || record(take, &microphone, stop, &outbox))?;
+            .spawn(move || record(take, &microphone, stop, &outbox, loudness))?;
         Ok(Self { control, thread })
     }
 
@@ -58,7 +64,13 @@ impl Drop for Parec {
     }
 }
 
-fn record(take: Take, microphone: &str, stop: PipeReader, outbox: &Outbox<Message>) {
+fn record(
+    take: Take,
+    microphone: &str,
+    stop: PipeReader,
+    outbox: &Outbox<Message>,
+    loudness: Loudness,
+) {
     let failed = |error: io::Error| eprintln!("ztt: cannot record with parec: {error}");
     let mut parec = match programs::parec(microphone) {
         Ok(child) => Some(Parec(child)),
@@ -67,7 +79,10 @@ fn record(take: Take, microphone: &str, stop: PipeReader, outbox: &Outbox<Messag
             None
         }
     };
-    let mut sound = Sound::default();
+    let mut sound = Sound {
+        loudness,
+        ..Sound::default()
+    };
     let end = match parec.as_mut().and_then(|parec| parec.0.stdout.take()) {
         Some(pipe) => listen(pipe, stop, &mut sound, || {
             outbox.send(Message::Sound(take));
@@ -157,14 +172,17 @@ struct Sound {
     samples: Vec<f32>,
     /// The start of a sample whose end has not arrived.
     rest: Vec<u8>,
+    loudness: Loudness,
 }
 
 impl Sound {
     fn add(&mut self, bytes: &[u8]) {
         self.rest.extend_from_slice(bytes);
         let (samples, rest) = self.rest.as_chunks();
+        let before = self.samples.len();
         self.samples
             .extend(samples.iter().copied().map(f32::from_le_bytes));
+        self.loudness.set(&self.samples[before..]);
         self.rest = rest.to_vec();
     }
 }

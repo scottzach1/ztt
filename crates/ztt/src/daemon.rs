@@ -8,13 +8,14 @@ use std::time::{Duration, Instant};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
-use ztt_core::message::{Answer, Command, Reply, to_line};
+use ztt_core::message::{Answer, Command, Reply, State, to_line};
 use ztt_core::session::{
     Client, Effect, Event, Loaded, Millis, Recorded, Session, Take, Transcript,
 };
 
 use crate::cli::Failure;
 use crate::engine::Engine;
+use crate::orb::{Loudness, Orb};
 use crate::recorder::Recording;
 use crate::socket::Socket;
 use crate::typist::Typist;
@@ -35,6 +36,8 @@ struct Daemon {
     socket: Socket,
     engine: Engine,
     typist: Typist,
+    orb: Orb,
+    loudness: Loudness,
     outbox: Outbox<Message>,
     since: Instant,
     recordings: HashMap<Take, Recording>,
@@ -59,11 +62,14 @@ pub fn run() -> Result<(), Failure> {
         .map_err(|error| format!("{}: {error}", compositor.display()))?;
     let (outbox, inbox) = channel()?;
     let (session, effects) = Session::new(config);
+    let loudness = Loudness::default();
     let mut daemon = Daemon {
         session,
         socket,
         engine: Engine::start(outbox.clone())?,
         typist: Typist::start(outbox.clone())?,
+        orb: Orb::start(loudness.clone())?,
+        loudness,
         outbox,
         since: Instant::now(),
         recordings: HashMap::new(),
@@ -216,7 +222,8 @@ impl Daemon {
         match effect {
             Effect::Record(take) => {
                 let microphone = self.session.config().microphone.clone();
-                match Recording::start(take, microphone, self.outbox.clone()) {
+                match Recording::start(take, microphone, self.outbox.clone(), self.loudness.clone())
+                {
                     Ok(recording) => drop(self.recordings.insert(take, recording)),
                     Err(error) => {
                         eprintln!("ztt: cannot record: {error}");
@@ -253,6 +260,9 @@ impl Daemon {
             Effect::CancelTyping => self.typist.cancel(),
             Effect::Reply(client, result) => self.reply(client, result),
             Effect::Status(status) => {
+                let is_wanted = self.session.config().orb;
+                self.orb
+                    .show(if is_wanted { status.state } else { State::Idle });
                 if let Some(line) = line(Ok(Answer::Status(status))) {
                     self.socket.publish(&line);
                 }

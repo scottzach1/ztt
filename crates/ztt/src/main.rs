@@ -7,6 +7,7 @@ mod daemon;
 mod engine;
 mod files;
 mod models;
+mod orb;
 mod pick;
 mod programs;
 mod recorder;

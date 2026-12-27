@@ -4,7 +4,7 @@
 #
 # Recorded speech takes the place of the microphone, and a replacement turns it into every
 # character on the keyboard. Super + d is held on another keyboard, as when holding to talk.
-# Needs river, zbspwm, ghostty, fuzzel, wl-clipboard, jq, and Chrome for its windows. The real
+# Needs river, zbspwm, grim, ghostty, fuzzel, wl-clipboard, jq, and Chrome for its windows. The real
 # session is not touched.
 # shellcheck disable=SC2016,SC2329 # until_true and one run what is in the strings.
 set -euo pipefail
@@ -125,8 +125,11 @@ one() (
 	"$hold" ctrl+space 80 2
 	sleep 1
 	[ "$(state)" = listening ] || fail "two taps do not record: $(state)"
+	is_red || fail "the orb is not red"
 	"$hold" ctrl+space 80 1
 	until_true '[ "$(content)" = "${typed%|}$expected|" ]' || fail "after two taps: $(content)"
+	until_true '[ "$(state)" = idle ]' && sleep 0.2
+	! is_red || fail "the orb is still there"
 
 	[ ! -s "$dir/fired" ] || fail "hotkeys: $(tr '\n' ' ' <"$dir/fired")"
 	# If they could not fire at all, that would mean nothing.
@@ -146,6 +149,11 @@ until_true() {
 fail() {
 	echo "FAIL  $window: $1"
 	exit 1
+}
+# The dot of the orb, on a screen of 1280 x 720.
+is_red() {
+	read -r red green _ < <(grim -g "591,678 1x1" -t ppm - | tail -c 3 | od -An -tu1)
+	[ "$red" -gt 120 ] && [ "$green" -lt 100 ]
 }
 state() { ztt status 2>/dev/null | jq -r .state; }
 

@@ -14,6 +14,7 @@ crates/core/src/          no Wayland, sockets, files, processes or clock
   keys.rs                 Key: from text to key presses
   history.rs              History
   catalog.rs              the list of models
+  orb.rs                  the pixels of the orb
 
 crates/ztt/src/
   main.rs                 picks the command or the daemon
@@ -27,6 +28,7 @@ crates/ztt/src/
   engine.rs               transcribe.cpp
   speech.s16              a sentence, to warm up and for the tests
   typist.rs               the virtual keyboard
+  orb.rs                  the window of the orb
   models.rs               listing, downloading and choosing
   programs.rs             the only place that starts programs
   wake.rs                 how threads wake up the main loop
@@ -89,10 +91,11 @@ drops them once they are transcribed or discarded.
 | Recorder, during a recording | `poll`: the pipe from `parec`, and the main loop |
 | Engine | Work. It owns the model |
 | Typist | Work. It connects to the compositor for each text |
+| Orb | `poll`: a new state, the compositor, and the next frame while it is shown |
 
 Threads get owned data and send events through a channel, and then write to an eventfd that
 the main loop polls. The only things shared are flags for cancelling, a new one for each
-transcription and each text.
+transcription and each text, and the loudness for the orb.
 
 ## Errors
 

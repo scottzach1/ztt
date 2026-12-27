@@ -10,6 +10,7 @@
                                    +-> recorder  parec, 16 kHz mono, in memory
                                    +-> engine    transcribe.cpp, model kept loaded
                                    +-> typist    a virtual keyboard
+                                   +-> orb       shows that the microphone is open
 ```
 
 There is one program. The command that a hotkey starts sends a request to a background
@@ -19,7 +20,7 @@ process. That process has to stay, because loading a model takes seconds.
 
 | Crate | Contains | Must not contain |
 |---|---|---|
-| `core` | Config, messages, the states of a dictation, replacements, history, text to keys, the list of models | Wayland, sockets, files, processes, the clock |
+| `core` | Config, messages, the states of a dictation, replacements, history, text to keys, the list of models, what the orb looks like | Wayland, sockets, files, processes, the clock |
 | `ztt` | Everything below, in one program | Decisions that could be tested in `core` |
 
 | Module of `ztt` | Does |
@@ -31,6 +32,7 @@ process. That process has to stay, because loading a model takes seconds.
 | `recorder` | Runs `parec` and collects samples |
 | `engine` | Loads a model and transcribes |
 | `typist` | Presses keys |
+| `orb` | Shows the state at the bottom of the screen |
 | `models` | Finds, downloads and checks model files |
 
 ## Rules
@@ -213,6 +215,22 @@ compositor then removes the keyboard, and with it a shift that was down. Typing 
 and 50 ms for each key.
 The keymap goes through a memfd, not a file.
 
+## The orb
+
+A small dark pill at the bottom of the screen that has the focus. Grey dots mean that the
+microphone does not hear anything yet, a red dot and bars that move with the voice that it
+does, and a wave that the text is being written or typed. Otherwise there is no window, and
+its thread sleeps. `orb = false` turns it off.
+
+It is a `zwlr_layer_surface_v1` above everything, with a connection of its own. It asks for
+no keyboard and has no place to click, so the window below keeps the focus, which the typing
+needs. The pixels are calculated in `core` 30 times a second and go through a memfd, without
+a graphics library. That takes 1 to 2 % of a CPU core, or 7 % on a screen with twice the scale.
+
+The recorder leaves the loudness of the last samples in a number that the orb reads. If the
+compositor has no layer shell, as in GNOME, or something else fails, the log says so, and
+everything else works without the orb until ztt restarts.
+
 ## Dictionary
 
 `vocabulary` goes to the model, which then prefers those words where it hears something
@@ -283,6 +301,7 @@ and without systemd the next daemon replaces a socket whose lock is free.
 |---|---|
 | `transcribe-cpp` | Speech recognition |
 | `wayland-client`, `wayland-protocols-misc`, `wayland-backend` | The virtual keyboard |
+| `wayland-protocols-wlr` | The orb |
 | `toml`, `serde`, `serde_json` | Config and messages |
 | `rustix` | Polling, locks, memfd, the user's id |
 | `sha2` | Checksums of models |
@@ -317,6 +336,7 @@ Checked on 2026-12-27 on the Ryzen 5900X and RTX 3080, with river 0.5.2.
 | Super on another keyboard changes nothing, held or let go in the pause or while typing | The same, with a hotkey on one of the typed letters |
 | Sending modifiers is enough for the keymap, without pressing shift | The same |
 | The service can only make its socket in a `RuntimeDirectory` | `systemd-run --user` |
+| The orb is red while the microphone is open and gone afterwards | `dev/headless.sh`, and pictures at scale 1 and 2 |
 | `parec` ends when nothing reads its pipe | It took 15 ms |
 | The model runs on the GPU without network and with a read-only home | `systemd-run --user` with the settings in [security](security.md) |
 | The C920 gives its first samples after 0.20 to 0.27 s, or 0.01 s if it was open a second before | Timed `parec` three times |
