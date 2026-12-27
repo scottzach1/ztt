@@ -164,9 +164,9 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_example_in_the_scope() {
-        let scope = include_str!("../../../docs/scope.md");
-        let example = scope
+    fn reads_the_example_in_the_docs() {
+        let usage = include_str!("../../../docs/usage.md");
+        let example = usage
             .split("```toml\n")
             .nth(1)
             .unwrap()

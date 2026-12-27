@@ -1,7 +1,7 @@
 # Code layout
 
-**Status:** built, and agreed in [#1]. [Architecture](architecture.md) says what the parts do and
-why. This says where the code is and what passes between the parts.
+Where the code is, and what passes between its parts. [Architecture](architecture.md) says what
+the parts do and why.
 
 ## Files
 
@@ -38,11 +38,23 @@ crates/ztt/src/
   programs.rs             the only place that starts programs
   wake.rs                 how threads wait, and wake each other up
 
-crates/*/tests/           whole dictations in core, and the real program
+crates/core/tests/session/    whole dictations, also in random order, without a daemon
+crates/ztt/tests/daemon/      the real program, with stand-ins for what surrounds it
+crates/ztt/examples/hold.rs   a keyboard that holds a hotkey, for dev/headless.sh
 
-dist/ztt.service
-crates/ztt/examples/hold.rs   a keyboard for the script below
-dev/headless.sh           dictating into real windows in a private river
+dist/ztt.service              the systemd unit
+
+dev/
+  install.sh              builds and installs ztt
+  check.sh                every check that CI runs
+  headless.sh             dictates into real windows in a private river
+  tools.sh, tools.txt     downloads the checking tools, with their checksums
+  model.sh                downloads the small model for the tests
+  hooks/                  Git hooks for commit messages and secrets
+  rules/, rule-tests/     our own ast-grep rules and examples for them
+  demo/                   makes the banner and the recordings in docs/media
+
+.github/workflows/        runs dev/check.sh for pull requests and main
 ```
 
 ## Types that hold it together
@@ -87,13 +99,14 @@ impl Session {
 struct Key { code: u32, shift: bool }       // private, only this file can make one
 ```
 
-`Session` knows at most one recording, one dictation that is being finished and one that
-waits for that. A recording that it no longer knows is ignored. The engine and the typist get
-nothing new until they answered, also after `cancel`, so their answers need no number. Only a
-preview can still go on when a transcription or a model comes, and it has its own answer.
+`Session` knows at most three dictations: one being recorded, one being finished, and one
+waiting for that. It ignores events from a recording that it no longer knows. The engine and the
+typist get no new work until they have answered, even after `cancel`, so their answers need no
+number. The exception is a preview, which can still be running when a transcription or a new
+model comes along. It has an answer of its own.
 
-Samples never go through `core`. The daemon keeps them by the number of their `Take`, and
-drops them once they are transcribed or discarded.
+Samples never go through `core`. The daemon keeps them by the number of their `Take`, and drops
+them once they are transcribed or discarded.
 
 ## Threads
 
@@ -105,15 +118,13 @@ drops them once they are transcribed or discarded.
 | Typist | Work. It connects to the compositor for each text |
 | Orb | `poll`: a new state, the compositor, and the next frame while it is shown |
 
-Threads get owned data and send events through a channel, and then write to an eventfd that
-the main loop polls. The only things shared are a token for each transcription and the socket
-of each text, to cancel them, and for the orb the loudness and the samples of the recording
-that goes on.
+Threads own their data. They send events through a channel, and then write to an eventfd that
+the main loop polls. Only a few things are shared: a token for each transcription and the socket
+of each text, to cancel them, and the loudness and samples of the current recording, for the orb
+and its live text.
 
 ## Errors
 
-Functions return `Result<_, String>` with a message for the user, as in zbspwm and znip.
-Wrong usage and config are told apart from other failures for the exit code, unless it is
-the daemon that finds the mistake for `ztt reload`.
-
-[#1]: https://github.com/scottzach1/ztt/issues/1
+Functions return `Result<_, String>` with a message for the user. Wrong usage and mistakes in the
+config have an [exit code](usage.md#exit-codes) of their own. If the daemon finds the mistake,
+during `ztt reload`, it is an ordinary failure.

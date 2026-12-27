@@ -1,0 +1,50 @@
+ztt
+Copyright (c) 2026, Zac Scott
+
+ztt is licensed under the BSD-2-Clause licence, see LICENSE. It includes and uses the
+following work by others.
+
+
+Speech recording
+
+crates/ztt/src/speech.s16 is the recording 1272-128104-0000 from the LibriSpeech corpus
+(dev-clean), by Vassil Panayotov, Guoguo Chen, Daniel Povey and Sanjeev Khudanpur, made from
+an audiobook by LibriVox.
+
+  Source:   https://www.openslr.org/12
+  Licence:  CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+  Changes:  converted from FLAC to raw 16-bit little-endian samples at 16 kHz, nothing cut
+
+It is built into the program, which uses it to warm up the speech model, and into the tests.
+
+
+Speech recognition
+
+The program links transcribe.cpp, which contains the other three:
+
+  transcribe.cpp  MIT, The transcribe.cpp authors
+                  https://crates.io/crates/transcribe-cpp
+  ggml            MIT, The ggml authors
+  miniz           MIT
+  Silero VAD      MIT
+
+Their licence texts come with the source of the crate transcribe-cpp-sys.
+
+
+Rust crates
+
+Cargo.lock lists every crate. deny.toml lists the licences that they may have, all of them
+permissive, and dev/check.sh enforces it.
+
+
+Speech models
+
+Models are not part of ztt. `ztt model get` downloads them, and each has a licence of its own,
+which `ztt model list` shows:
+
+  parakeet-unified-en-0.6b    NVIDIA Open Model License
+  parakeet-ultra              CC BY 4.0
+  cohere-transcribe-2.0-nano  Apache 2.0
+  whisper-large-v3-turbo      MIT
+
+The tests download moonshine-tiny, which is MIT.

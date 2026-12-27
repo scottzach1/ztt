@@ -1,12 +1,85 @@
 # Contributing
 
-The same way of working as zbspwm, vetaur and znip.
+Bug reports, questions and pull requests are welcome. ztt is maintained by one person, so an
+answer can take a while.
+
+- [Reporting a bug](#reporting-a-bug)
+- [Building and testing](#building-and-testing)
+- [Code](#code)
+- [Commits](#commits)
+- [Pull requests](#pull-requests)
+- [For the maintainer](#for-the-maintainer)
+
+## Reporting a bug
+
+If it is a security problem, do not open an issue. [SECURITY.md](SECURITY.md) says how to report
+it privately.
+
+For anything else, [open an issue](https://github.com/scottzach1/ztt/issues/new) with:
+
+- what you did, what you expected, and what happened instead
+- the output of `ztt --version` and `ztt status`
+- your compositor and its version
+- whether you built for the GPU or with `--cpu`, and which GPU you have
+- the lines around the problem from `journalctl --user -u ztt.service`
+
+Issues are public, so read all of this before you post it. Please do not send recordings, or
+dictations with anything private in them.
+
+## Building and testing
+
+The [README](README.md#requirements) lists what to install. Then:
+
+```sh
+cargo build                       # for the CPU
+cargo build --features vulkan     # for the GPU
+dev/check.sh                      # everything that CI runs
+dev/check.sh origin/main tests    # only the tests
+```
+
+`dev/check.sh` must pass before review. It needs CMake and a C++ compiler for transcribe.cpp,
+and downloads the checking tools and a small model for the tests. It compares your commits with
+`origin/main`, unless you name another branch. It only builds for the CPU, so it does not test
+the GPU.
+
+If you change the daemon, the engine or the typing, also run `dev/headless.sh target/debug/ztt`.
+It dictates recorded speech into real windows in a private river session, and leaves your own
+session alone. It needs river, [zbspwm](https://github.com/scottzach1/zbspwm), grim, Ghostty,
+fuzzel, wl-clipboard, jq and Chrome. If you cannot run it, say so in the pull request.
+
+Set up the Git hooks once per clone. They check your commit messages, and look for secrets
+before each commit:
+
+```sh
+git config core.hooksPath dev/hooks
+dev/tools.sh
+```
+
+## Code
+
+[Architecture](docs/architecture.md) explains the design and
+[code layout](docs/code-layout.md) shows where things are. For something larger than a fix, open
+an issue first, so that we can agree on it before you put in the work.
+[Scope](docs/scope.md) says what ztt leaves to other programs.
+
+When a mistake turns up that could happen again, add a rule for it together with the fix:
+
+1. Use a Clippy lint if one exists, in `Cargo.toml`.
+2. To ban a function or type everywhere, use `disallowed-methods` or `disallowed-types` in
+   `clippy.toml`.
+3. For a pattern, or a rule for one crate, add an ast-grep rule in `dev/rules` with good and bad
+   examples in `dev/rule-tests`.
+
+The message must say why, and what to do instead. To make an exception, silence the rule on that
+line and give the reason.
+
+Update the docs along with the code. GitHub turns `#12` into a link in commits, issues and pull
+requests, but not in files. In the docs, write `[#12]` and add its address at the end of the file.
 
 ## Commits
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org):
-`type(scope): summary`. Use the imperative, no full stop, and at most 72
-characters. Sign every commit with GPG.
+`type(scope): summary`. Use the imperative, no full stop, and at most 72 characters.
 
 Every commit has a body with three parts:
 
@@ -16,6 +89,8 @@ Every commit has a body with three parts:
 3. **The issue**, as `Refs #12`, or `Closes #12` when the commit finishes it.
    Separate several with commas, as in `Refs #12, #13`, but give each `Closes`
    its own line. GitHub closes only the first issue in a list.
+
+For example:
 
 ```
 fix(typing): wait until the window has the keymap
@@ -52,59 +127,36 @@ Refs #8
 | `dev` | Development scripts and hooks |
 | `deps` | Dependency updates |
 
-Leave the scope out when a change is project-wide. If it needs two scopes, it
-is probably two commits. Mark a breaking change with `!`, as in `feat(cli)!:`,
-and explain it in a `BREAKING CHANGE:` footer, which the hook also requires.
+Leave the scope out when a change is project-wide. If it needs two scopes, it is probably two
+commits. Mark a breaking change with `!`, as in `feat(cli)!:`, and explain it in a
+`BREAKING CHANGE:` footer, which the hook also requires.
 
-Hooks check the message, and look for secrets before each commit. Set them up once
-per clone:
+## Pull requests
 
-```sh
-git config core.hooksPath dev/hooks
-dev/tools.sh
-```
+1. Find or open the issue that your change belongs to. Each commit has to name one.
+2. Branch from `main` as `type/short-name`, for example `feat/recording`.
+3. Commit in small steps that each build and pass the tests.
+4. Run `dev/check.sh`.
+5. Open a pull request that links the issue. Its title follows the same format as a commit.
+   Describe what changed, and what you did and did not test.
 
-## Checks
+You can force-push to your branch whenever you like. You do not need to sign your commits.
 
-`dev/check.sh` runs everything that CI runs. It must pass before review.
+## For the maintainer
 
-It needs CMake and a C++ compiler for transcribe.cpp, and downloads the other tools and a
-small model for the tests. It builds without `--features vulkan`, so it does not test the
-GPU, which also needs `glslc` and the SPIR-V headers.
+Commits on `main` are signed with GPG.
 
-When a mistake turns up that could happen again, add a rule for it with the fix:
-
-1. Use a Clippy lint if one exists, in `Cargo.toml`.
-2. To ban a function or type everywhere, use `disallowed-methods` or
-   `disallowed-types` in `clippy.toml`.
-3. For a pattern, or a rule for one crate, add an ast-grep rule in `dev/rules`
-   with good and bad examples in `dev/rule-tests`.
-
-The message must say why, and what to do instead. To make an exception, silence the
-rule on that line and give the reason.
-
-## Docs
-
-GitHub makes a link of `#12` in commits, issues and pull requests, but not in files. So write
-`[#12]` in the docs, and add its address at the end of the file.
-
-## Changes
-
-1. Branch from `main` as `type/short-name`, for example `feat/recording`.
-2. Commit in small steps that each build and pass the tests.
-3. Run `dev/check.sh`.
-4. Review the full diff locally with Gemini Neon, or Claude Fable when Neon is not
-   available, and deal with the findings.
-5. Open a pull request that links its issue. Its title follows the same format.
-6. Once approved, rebase onto `main`, push the branch again, then fast-forward
-   `main` and push it. GitHub marks the pull request as merged.
-
-Do not use GitHub's merge button. Its rebase option recreates the commits
-without their GPG signatures.
+1. Review the full diff with Gemini Neon, or with Claude Fable if Neon is not available, and deal
+   with the findings.
+2. Once approved, rebase onto `main` and push the branch again. To sign the commits of a
+   contributor, rebase with `--force-rebase --gpg-sign`.
+3. When CI passes, fast-forward `main` and push it. GitHub then marks the pull request as merged.
 
 ```sh
 git switch main && git merge --ff-only feat/recording && git push
 ```
 
-Feature branches may be force-pushed freely. Rewrite `main` only on purpose,
-and with `--force-with-lease`.
+Do not use GitHub's merge button. Its rebase option creates the commits again, without their GPG
+signatures.
+
+Rewrite `main` only on purpose, and with `--force-with-lease`.
