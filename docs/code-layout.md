@@ -29,6 +29,7 @@ crates/ztt/src/
   speech.s16              a sentence, to warm up and for the tests
   typist.rs               the virtual keyboard
   orb.rs                  the window of the orb
+  font.rs                 its letters
   models.rs               listing, downloading and choosing
   programs.rs             the only place that starts programs
   wake.rs                 how threads wake up the main loop
@@ -52,6 +53,7 @@ enum Event {
     Config(Client, Result<Config, String>), // read again, for `reload`
     Sound(Take),                            // the first samples
     Recorded(Take, Recorded),               // how much before `stop`, and if by itself
+    Previewed,                              // the text of it only goes to the orb
     Transcribed(Result<Transcript, String>),
     Typed(Result<(), String>),
     Loaded(Loaded),                         // the model is warm, or why there is none
@@ -59,6 +61,7 @@ enum Event {
 }
 enum Effect {
     Record(Take), StopRecording(Take), Discard(Take),
+    Preview(Take),                          // of the last seconds, while it goes on
     Transcribe(Take), CancelTranscription,
     Type(Vec<Key>), CancelTyping,
     Load(String, Device),
@@ -78,7 +81,8 @@ struct Key { code: u32, shift: bool }       // private, only this file can make 
 
 `Session` knows at most one recording, one dictation that is being finished and one that
 waits for that. A recording that it no longer knows is ignored. The engine and the typist get
-nothing new until they answered, also after `cancel`, so their answers need no number.
+nothing new until they answered, also after `cancel`, so their answers need no number. Only a
+preview can still go on when a transcription or a model comes, and it has its own answer.
 
 Samples never go through `core`. The daemon keeps them by the number of their `Take`, and
 drops them once they are transcribed or discarded.
@@ -95,7 +99,8 @@ drops them once they are transcribed or discarded.
 
 Threads get owned data and send events through a channel, and then write to an eventfd that
 the main loop polls. The only things shared are flags for cancelling, a new one for each
-transcription and each text, and the loudness for the orb.
+transcription and each text, and for the orb the loudness and the samples of the recording
+that goes on.
 
 ## Errors
 

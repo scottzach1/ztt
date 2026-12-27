@@ -12,9 +12,10 @@ use ztt_core::message::{Answer, Command, Reply, State, to_line};
 use ztt_core::session::{
     Client, Effect, Event, Loaded, Millis, Recorded, Session, Take, Transcript,
 };
+use ztt_core::text::clean;
 
 use crate::cli::Failure;
-use crate::engine::Engine;
+use crate::engine::{Engine, PREVIEW};
 use crate::orb::{Loudness, Orb};
 use crate::recorder::Recording;
 use crate::socket::Socket;
@@ -27,6 +28,8 @@ pub enum Message {
     Sound(Take),
     Recorded(Take, Recorded, Vec<f32>),
     Loaded(Loaded),
+    /// What was said so far, unless that failed.
+    Previewed(Take, Option<String>),
     Transcribed(Result<Transcript, String>),
     Typed(Result<(), String>),
 }
@@ -161,6 +164,16 @@ impl Daemon {
                     }
                     self.handle(Event::Loaded(loaded));
                 }
+                Message::Previewed(take, text) => {
+                    // Otherwise it is over, and perhaps the next one goes on.
+                    if let Some(text) = text
+                        && self.recordings.contains_key(&take)
+                    {
+                        let replacements = &self.session.config().replacements;
+                        self.orb.say(clean(&text, replacements));
+                    }
+                    self.handle(Event::Previewed);
+                }
                 Message::Transcribed(result) => {
                     if let Err(error) = &result
                         && !self.engine.is_cancelled()
@@ -221,6 +234,7 @@ impl Daemon {
     fn act(&mut self, effect: Effect) -> Option<Event> {
         match effect {
             Effect::Record(take) => {
+                self.orb.say(String::new());
                 let microphone = self.session.config().microphone.clone();
                 match Recording::start(take, microphone, self.outbox.clone(), self.loudness.clone())
                 {
@@ -243,8 +257,19 @@ impl Daemon {
             Effect::Discard(take) => {
                 self.recordings.remove(&take);
                 self.samples.remove(&take);
+                self.orb.say(String::new());
             }
             Effect::Load(name, device) => self.engine.load(name, device),
+            Effect::Preview(take) => {
+                let recording = self.recordings.get(&take);
+                let samples = recording.map(|it| it.recent(PREVIEW)).unwrap_or_default();
+                if samples.is_empty() {
+                    // It has just ended by itself.
+                    return Some(Event::Previewed);
+                }
+                let vocabulary = self.session.config().vocabulary.clone();
+                self.engine.preview(take, samples, vocabulary);
+            }
             Effect::Transcribe(take) => {
                 let samples = self.samples.remove(&take).unwrap_or_default();
                 let vocabulary = self.session.config().vocabulary.clone();

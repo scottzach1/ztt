@@ -34,6 +34,13 @@ pub fn curl(url: &str, size: u64, file: File) -> io::Result<Child> {
     command.stdin(Stdio::null()).stdout(file).spawn()
 }
 
+/// Prints the file of the font that the user has chosen for everything.
+pub fn font() -> io::Result<Child> {
+    let mut command = Command::new("fc-match");
+    command.args(["--format=%{file}", "sans-serif"]);
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()
+}
+
 /// A menu that the user has chosen. It gets the lines and gives back one.
 pub fn menu(words: &[String]) -> io::Result<Child> {
     let (program, args) = words.split_first().ok_or(io::ErrorKind::InvalidInput)?;

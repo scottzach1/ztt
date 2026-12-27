@@ -70,6 +70,7 @@ microphone = ""         # the name of a PulseAudio source, or the default one
 max_seconds = 120       # a recording ends by itself, at most 600
 trailing_space = true   # so that the next dictation does not stick to this one
 orb = true              # shows at the bottom of the screen that the microphone is open
+live_text = true        # and what it hears so far, if the model is on the GPU
 history = 50            # at most 500, or 0 for none
 menu = ["fuzzel", "--dmenu", "--prompt", "ztt "]  # or rofi
 

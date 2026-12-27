@@ -2,6 +2,8 @@
 # Dictates into real windows, in river sessions of their own that nobody sees.
 # Usage: dev/headless.sh PROGRAM [WINDOW...], with ghostty, chrome or chrome-x11 as windows.
 #
+# With DEVICE=gpu, it also looks at the text that appears while speaking.
+#
 # Recorded speech takes the place of the microphone, and a replacement turns it into every
 # character on the keyboard. Super + d is held on another keyboard, as when holding to talk.
 # Needs river, zbspwm, grim, ghostty, fuzzel, wl-clipboard, jq, and Chrome for its windows. The real
@@ -43,7 +45,7 @@ one() (
 	every=$(printf '%b' "$(printf '\\x%x' {33..126})")
 	wanted="Quick test: jumpy boxes, eerie queue $every"
 	{
-		printf 'model = "small"\ndevice = "cpu"\n[replacements]\n"mr. quilter" = '
+		printf 'model = "small"\ndevice = "%s"\n[replacements]\n"mr. quilter" = ' "${DEVICE:-cpu}"
 		jq -n --arg text "$wanted" '$text'
 	} >"$dir/config/ztt/config.toml"
 	# The other two must not fire, although super is held while e and q are typed.
@@ -125,11 +127,14 @@ one() (
 	"$hold" ctrl+space 80 2
 	sleep 1
 	[ "$(state)" = listening ] || fail "two taps do not record: $(state)"
-	is_red || fail "the orb is not red"
+	# It gets wider for text, which moves the dot to the left.
+	place=591
+	[ "${DEVICE:-cpu}" = cpu ] || place=337
+	until_true 'is_red $place' || fail "the orb is not red"
 	"$hold" ctrl+space 80 1
 	until_true '[ "$(content)" = "${typed%|}$expected|" ]' || fail "after two taps: $(content)"
 	until_true '[ "$(state)" = idle ]' && sleep 0.2
-	! is_red || fail "the orb is still there"
+	! is_red $place || fail "the orb is still there"
 
 	[ ! -s "$dir/fired" ] || fail "hotkeys: $(tr '\n' ' ' <"$dir/fired")"
 	# If they could not fire at all, that would mean nothing.
@@ -152,7 +157,7 @@ fail() {
 }
 # The dot of the orb, on a screen of 1280 x 720.
 is_red() {
-	read -r red green _ < <(grim -g "591,678 1x1" -t ppm - | tail -c 3 | od -An -tu1)
+	read -r red green _ < <(grim -g "$1,678 1x1" -t ppm - | tail -c 3 | od -An -tu1)
 	[ "$red" -gt 120 ] && [ "$green" -lt 100 ]
 }
 state() { ztt status 2>/dev/null | jq -r .state; }

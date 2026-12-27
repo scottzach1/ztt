@@ -9,7 +9,7 @@ use transcribe_cpp::{
 };
 use ztt_core::catalog;
 use ztt_core::config::Device;
-use ztt_core::session::{Loaded, Model as About, Transcript};
+use ztt_core::session::{Loaded, Model as About, Take, Transcript};
 
 use crate::daemon::Message;
 use crate::files;
@@ -17,10 +17,15 @@ use crate::wake::Outbox;
 
 /// Some models cannot be cancelled in the middle.
 const ENDING: Duration = Duration::from_secs(10);
+/// All previews have 15 seconds. Shorter ones get silence at the end, because the driver
+/// prepares shaders for each new length, which can take longer than the preview.
+pub const PREVIEW: usize = 15 * 16_000;
 
 enum Work {
     Load(String, Device),
     Transcribe(Vec<f32>, Vec<String>, CancelToken),
+    /// The same for what was said so far.
+    Preview(Take, Vec<f32>, Vec<String>, CancelToken),
 }
 
 /// Answers each piece of work with one message.
@@ -28,7 +33,7 @@ pub struct Engine {
     work: Option<mpsc::Sender<Work>>,
     /// Closes when the thread ends.
     end: mpsc::Receiver<()>,
-    /// Of the last transcription. Each has its own, so that a late `cancel` cannot hit the
+    /// Of the last transcription or preview. Each has its own, so that a late `cancel` cannot hit the
     /// next one.
     token: CancelToken,
 }
@@ -58,8 +63,18 @@ impl Engine {
     }
 
     pub fn transcribe(&mut self, samples: Vec<f32>, vocabulary: Vec<String>) {
+        // A preview that nobody needs any more.
+        self.token.cancel();
         self.token = CancelToken::new();
         self.send(Work::Transcribe(samples, vocabulary, self.token.clone()));
+    }
+
+    /// Of `PREVIEW` samples at most.
+    pub fn preview(&mut self, take: Take, mut samples: Vec<f32>, vocabulary: Vec<String>) {
+        samples.resize(PREVIEW, 0.0);
+        self.token = CancelToken::new();
+        let token = self.token.clone();
+        self.send(Work::Preview(take, samples, vocabulary, token));
     }
 
     pub fn cancel(&self) {
@@ -113,6 +128,13 @@ fn run(orders: &mpsc::Receiver<Work>, outbox: &Outbox<Message>) {
                     None => Err("there is no model".into()),
                 })
             }
+            Work::Preview(take, samples, vocabulary, token) => {
+                let ready = ready.as_mut();
+                let result = ready.map(|it| transcribe(it, &samples, vocabulary, &token));
+                // If it fails, so will the real one, which reports it.
+                let text = result.and_then(Result::ok).map(|it| it.text);
+                Message::Previewed(take, text)
+            }
         });
     }
 }
@@ -154,11 +176,15 @@ fn replace(ready: &mut Option<Ready>, name: &str, device: Device) -> Result<(), 
 
 fn load(path: &Path, name: &str, device: Device) -> Result<Ready, String> {
     let on_cpu = || warm(path, Backend::Cpu).map_err(|error| format!("{name}: {error}"));
+    let mut on_gpu = false;
     let (session, problem) = match device {
         Device::Cpu => (on_cpu()?, None),
         // Not `Auto`, which would hide the reason.
         Device::Gpu => match warm(path, Backend::Vulkan) {
-            Ok(session) => (session, None),
+            Ok(session) => {
+                on_gpu = true;
+                (session, None)
+            }
             Err(error) => {
                 let problem = format!("cannot use the GPU: {error}");
                 (on_cpu()?, Some(problem))
@@ -172,6 +198,7 @@ fn load(path: &Path, name: &str, device: Device) -> Result<Ready, String> {
             .device()
             .map_or_else(|_| model.backend(), |device| device.description),
         vocabulary: model.supports(Feature::Vocabulary),
+        on_gpu,
         problem,
     };
     Ok(Ready {
@@ -194,8 +221,13 @@ fn warm(path: &Path, backend: Backend) -> Result<Session, Error> {
     let mut session = Model::load_with(path, &options)?.session()?;
     let (samples, _) = SPEECH.as_chunks();
     let samples = samples.iter().copied().map(i16::from_le_bytes);
-    let samples: Vec<f32> = samples.map(|it| f32::from(it) / 32768.0).collect();
+    let mut samples: Vec<f32> = samples.map(|it| f32::from(it) / 32768.0).collect();
     session.run(&samples, &RunOptions::default())?;
+    if backend == Backend::Vulkan {
+        samples.resize(PREVIEW, 0.0);
+        // Only for the shaders. Whisper may not like the silence.
+        let _ = session.run(&samples, &RunOptions::default());
+    }
     Ok(session)
 }
 

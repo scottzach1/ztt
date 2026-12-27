@@ -6,6 +6,7 @@ mod client;
 mod daemon;
 mod engine;
 mod files;
+mod font;
 mod models;
 mod orb;
 mod pick;

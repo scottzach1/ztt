@@ -32,7 +32,7 @@ process. That process has to stay, because loading a model takes seconds.
 | `recorder` | Runs `parec` and collects samples |
 | `engine` | Loads a model and transcribes |
 | `typist` | Presses keys |
-| `orb` | Shows the state at the bottom of the screen |
+| `orb`, `font` | Shows the state at the bottom of the screen, and what was said so far |
 | `models` | Finds, downloads and checks model files |
 
 ## Rules
@@ -60,7 +60,7 @@ process. That process has to stay, because loading a model takes seconds.
 **Two at a time.** One dictation can be recorded while the one before it is finished.
 A `start` when one is finished and another waits for that fails with a notification.
 The engine and the typist get one piece of work at a time, so time limits do not count
-the wait for something else, and cancelling one cannot hit another.
+the wait for something else but a [preview](#the-orb), and cancelling one cannot hit another.
 
 **Commands that overtake each other.** Every command is its own process behind a shell, so
 the time at which it reaches the daemon says little about the order of the keys. zbspwm
@@ -227,6 +227,20 @@ no keyboard and has no place to click, so the window below keeps the focus, whic
 needs. The pixels are calculated in `core` 30 times a second and go through a memfd, without
 a graphics library. That takes 1 to 2 % of a CPU core, or 7 % on a screen with twice the scale.
 
+**What was said so far.** Twice a second, the engine transcribes the last 15 seconds again, and
+the end of that appears in the pill, which gets wider. It only happens on the GPU, where one
+takes 45 ms, and while the engine has nothing else to do. What is typed at the end still comes
+from the whole recording, so it can differ. Less than 15 seconds are filled up with silence,
+because the driver prepares shaders for each new length. The daemon does that for 15
+seconds when it loads the model. While somebody speaks, all this takes about 30 % of a CPU core.
+`live_text = false` turns it off. A preview that does not end in 40 seconds ends ztt, as with a
+transcription.
+
+`fc-match` finds the font that the user has chosen for `sans-serif`, the first time that there
+is text. The text goes nowhere but into the pixels, and is forgotten with the window. Letters
+that this font lacks become boxes. The pill with text is 640 wide, so it needs a screen of that
+width.
+
 The recorder leaves the loudness of the last samples in a number that the orb reads. If the
 compositor has no layer shell, as in GNOME, or something else fails, the log says so, and
 everything else works without the orb until ztt restarts.
@@ -301,13 +315,13 @@ and without systemd the next daemon replaces a socket whose lock is free.
 |---|---|
 | `transcribe-cpp` | Speech recognition |
 | `wayland-client`, `wayland-protocols-misc`, `wayland-backend` | The virtual keyboard |
-| `wayland-protocols-wlr` | The orb |
+| `wayland-protocols-wlr`, `ab_glyph` | The orb and its text |
 | `toml`, `serde`, `serde_json` | Config and messages |
 | `rustix` | Polling, locks, memfd, the user's id |
 | `sha2` | Checksums of models |
 
 No async runtime and no HTTP library. Programs: `parec`, and if used, `curl`,
-`wl-copy`, `notify-send` and a menu.
+`wl-copy`, `notify-send`, `fc-match` and a menu.
 
 ## Testing
 

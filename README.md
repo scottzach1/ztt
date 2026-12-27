@@ -69,8 +69,9 @@ after two minutes, and then only goes to the history. `max_seconds` can make tha
 
 ## Using it
 
-- The pill at the bottom of the screen has a red dot while ztt listens.
-  `orb = false` turns it off.
+- The pill at the bottom of the screen has a red dot while ztt listens. On a GPU it also
+  shows the last words that you said, which others can read if you share the screen.
+  `live_text = false` turns off the words, and `orb = false` the pill.
 - `ztt status` says what it is doing, and why if there is a problem.
 - `ztt history` prints your last 50 dictations. They are only in memory, and gone after a
   reboot, a logout or a restart of ztt.

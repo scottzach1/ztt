@@ -25,6 +25,8 @@ const TAP: Millis = 300;
 const SECOND_TAP: Millis = 300;
 /// Less sound than this before `stop` is an accident.
 const ACCIDENT: Millis = 200;
+/// Between two looks at what was said so far, and before the first one.
+const PREVIEWS: Millis = 400;
 const NO_SOUND: Millis = 3_000;
 /// And as long as the recording. A CPU took 6 seconds for 105 of speech.
 const TRANSCRIBING: Millis = 30_000;
@@ -43,6 +45,8 @@ pub enum Event {
     /// The first samples of a recording arrived.
     Sound(Take),
     Recorded(Take, Recorded),
+    /// The engine is done with a preview. The text only goes to the screen.
+    Previewed,
     Transcribed(Result<Transcript, String>),
     Typed(Result<(), String>),
     Loaded(Loaded),
@@ -78,6 +82,8 @@ pub struct Model {
     pub name: String,
     pub device: String,
     pub vocabulary: bool,
+    /// So it is quick enough for previews.
+    pub on_gpu: bool,
     /// Why it runs on the CPU although the config says otherwise.
     pub problem: Option<String>,
 }
@@ -89,6 +95,8 @@ pub enum Effect {
     StopRecording(Take),
     /// Stop at once if it is still being recorded, and forget the samples.
     Discard(Take),
+    /// Show the last words of this recording, which goes on.
+    Preview(Take),
     /// Uses up the samples.
     Transcribe(Take),
     CancelTranscription,
@@ -229,6 +237,10 @@ pub struct Session {
     quiet: Option<Quiet>,
     /// Until then, a `start` can come from a key whose first one did nothing.
     may_repeat: Option<Millis>,
+    /// The engine makes a preview, perhaps of a recording that is over.
+    /// Until then, it has to answer.
+    previewing: Option<Millis>,
+    next_preview: Millis,
     last_toggle: Option<Millis>,
     last_status: Option<Status>,
 }
@@ -247,6 +259,8 @@ impl Session {
             problem: None,
             quiet: None,
             may_repeat: None,
+            previewing: None,
+            next_preview: 0,
             last_toggle: None,
             last_status: None,
         };
@@ -305,7 +319,8 @@ impl Session {
         });
         let loading = self.loading.as_ref().map(|loading| loading.deadline);
         let tap = self.second_tap();
-        let deadlines = recording.into_iter().chain(tap);
+        let deadlines = recording.into_iter().chain(tap).chain(self.preview());
+        let deadlines = deadlines.chain(self.previewing);
         deadlines.chain(work).chain(loading).min()
     }
 
@@ -315,6 +330,16 @@ impl Session {
             Hotkey::TappedOnce { until, .. } => Some(until),
             _ => None,
         }
+    }
+
+    /// When the next preview is due. Never while something else needs the engine.
+    fn preview(&self) -> Option<Millis> {
+        let recording = self.recording.as_ref()?;
+        let is_wanted = self.config.orb && self.config.live_text;
+        let is_quick = self.model.as_ref().is_some_and(|model| model.on_gpu);
+        let is_free = self.work.is_none() && self.loading.is_none() && self.previewing.is_none();
+        let is_open = recording.heard && !recording.stopping;
+        (is_wanted && is_quick && is_free && is_open).then_some(self.next_preview)
     }
 
     fn patience(&self, recording: &Recording) -> Millis {
@@ -334,9 +359,14 @@ impl Session {
             Event::Sound(take) => {
                 if let Some(recording) = self.recording.as_mut().filter(|it| it.take == take) {
                     recording.heard = true;
+                    self.next_preview = now + PREVIEWS;
                 }
             }
             Event::Recorded(take, recorded) => self.recorded(take, recorded, now, &mut effects),
+            Event::Previewed => {
+                self.previewing = None;
+                self.next_preview = now + PREVIEWS;
+            }
             Event::Transcribed(result) => self.transcribed(result, now, &mut effects),
             Event::Typed(result) => {
                 let cancelled = self.work.take().is_none_or(|work| work.cancelled);
@@ -348,6 +378,12 @@ impl Session {
             Event::Tick => self.tick(now, &mut effects),
         }
         self.transcribe_next(now, &mut effects);
+        if self.preview().is_some_and(|due| now >= due)
+            && let Some(recording) = &self.recording
+        {
+            effects.push(Effect::Preview(recording.take));
+            self.previewing = Some(now + TRANSCRIBING + CANCELLING);
+        }
         self.report_status(&mut effects);
         effects
     }
@@ -740,7 +776,12 @@ impl Session {
     }
 
     fn tick(&mut self, now: Millis, effects: &mut Vec<Effect>) {
-        if self.loading.as_ref().is_some_and(|it| now >= it.deadline) {
+        let loading = self.loading.as_ref().map(|loading| loading.deadline);
+        if loading
+            .into_iter()
+            .chain(self.previewing)
+            .any(|it| now >= it)
+        {
             effects.push(Effect::Abort);
         }
         self.forget_single_tap(now, effects);

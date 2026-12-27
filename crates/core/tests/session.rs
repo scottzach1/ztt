@@ -36,6 +36,7 @@ fn model(name: &str) -> Loaded {
         name: name.into(),
         device: "GPU".into(),
         vocabulary: true,
+        on_gpu: false,
         problem: None,
     };
     Loaded {
@@ -748,6 +749,45 @@ fn reading_the_config_again() {
     assert_eq!(wrong, [Effect::Reply(2, Err("line 3".into()))]);
 }
 
+#[test]
+fn shows_what_was_said_so_far() {
+    let on_gpu = |config| {
+        let mut test = Test::loading(config);
+        let mut loaded = model("m");
+        loaded.model.as_mut().unwrap().on_gpu = true;
+        test.event(Event::Loaded(loaded));
+        test.does(Command::Start);
+        test.event(Event::Sound(1));
+        test
+    };
+    let mut test = on_gpu("");
+    assert_eq!(test.tick(), [Effect::Preview(1)]);
+    // One at a time, and what comes next is that it takes too long.
+    let start = 10_400;
+    assert_eq!(test.session.deadline(), Some(start + 40_000));
+    test.now += 100;
+    assert_eq!(test.event(Event::Previewed), []);
+    assert_eq!(test.tick(), [Effect::Preview(1)]);
+    assert_eq!(test.now, start + 500);
+    // The end does not wait for it, and the whole recording is transcribed.
+    assert_eq!(test.after(10, Command::Stop), [Effect::StopRecording(1)]);
+    let recorded = test.event(Event::Recorded(1, ENOUGH));
+    assert_eq!(recorded, [Effect::Transcribe(1)]);
+    assert_eq!(test.event(Event::Previewed), []);
+    assert_eq!(test.hears("all"), [typed("all ")]);
+
+    // If it hangs, the engine does not work any more, also when nobody needs the preview.
+    let mut test = on_gpu("");
+    assert_eq!(test.tick(), [Effect::Preview(1)]);
+    assert_eq!(test.does(Command::Cancel), [Effect::Discard(1)]);
+    assert_eq!(test.tick(), [Effect::Abort]);
+
+    for config in ["orb = false", "live_text = false"] {
+        // All that comes is `max_seconds`.
+        assert_eq!(on_gpu(config).session.deadline(), Some(130_000));
+    }
+}
+
 /// Any order of events keeps the promises of docs/architecture.md.
 /// What the daemon would have going on.
 #[derive(Default)]
@@ -757,6 +797,7 @@ struct World {
     unstopped: Vec<u64>,
     samples: Vec<u64>,
     transcribing: bool,
+    previewing: bool,
     typing: bool,
     loading: bool,
     /// Who waits for the model.
@@ -789,6 +830,11 @@ impl World {
                     self.samples.retain(|other| *other != take);
                     self.transcribing = true;
                 }
+                Effect::Preview(take) => {
+                    assert!(!self.transcribing && !self.previewing && !self.loading);
+                    assert!(self.unstopped.contains(&take));
+                    self.previewing = true;
+                }
                 Effect::Type(_) => {
                     assert!(!self.transcribing && !self.typing);
                     self.typing = true;
@@ -801,7 +847,7 @@ impl World {
                 Effect::CancelTranscription => assert!(self.transcribing),
                 Effect::CancelTyping => assert!(self.typing),
                 Effect::Abort => {
-                    assert!(self.transcribing || self.loading);
+                    assert!(self.transcribing || self.loading || self.previewing);
                     return false;
                 }
                 Effect::Reply(..) | Effect::Status(_) | Effect::Notify(_) => {}
@@ -814,7 +860,10 @@ impl World {
 
     /// Something that the daemon is waiting for.
     fn answer(&mut self, mut pick: impl FnMut(u64) -> u64) -> Option<Event> {
-        if !self.open.is_empty() {
+        if self.previewing && pick(2) == 0 {
+            self.previewing = false;
+            Some(Event::Previewed)
+        } else if !self.open.is_empty() {
             let take = self.open.remove(0);
             self.unstopped.clear();
             let recorded = Recorded {
@@ -835,7 +884,8 @@ impl World {
         } else if std::mem::take(&mut self.typing) {
             Some(Event::Typed(Ok(())))
         } else if std::mem::take(&mut self.loading) {
-            let loaded = model("n");
+            let mut loaded = model("n");
+            loaded.model.as_mut().unwrap().on_gpu = pick(2) == 0;
             Some(Event::Loaded(match pick(4) {
                 0 => Loaded {
                     model: None,

@@ -69,6 +69,8 @@ screen is locked. Two things help:
   another program to use the network.
 - **Hibernating,** which writes the memory to disk.
 - **A menu that keeps its entries.** fuzzel only does that when it is told to.
+- **Somebody who sees the screen.** The orb shows the last words while they are spoken, also
+  to those with whom the screen is shared. `live_text = false` turns that off.
 - **Copied text.** `wl-copy` keeps it, outside of the service, until something else is
   copied. Any program can then read it, and it can be swapped to disk.
 - **The history while it is shown.** `ztt pick` and the menu are outside of the service too,

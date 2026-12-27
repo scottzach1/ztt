@@ -26,6 +26,8 @@ pub struct Config {
     pub trailing_space: bool,
     /// Show on the screen that the microphone is open.
     pub orb: bool,
+    /// And what it hears, if the model is on the GPU.
+    pub live_text: bool,
     /// How many dictations to remember.
     pub history: usize,
     /// The menu and its arguments. It gets one line for each entry.
@@ -43,6 +45,7 @@ impl Default for Config {
             max_seconds: 120,
             trailing_space: true,
             orb: true,
+            live_text: true,
             history: 50,
             menu: ["fuzzel", "--dmenu", "--prompt", "ztt "]
                 .map(String::from)
