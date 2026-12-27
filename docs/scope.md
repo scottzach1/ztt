@@ -43,7 +43,6 @@ For the full list of commands and configuration options, see [docs/usage.md](usa
 
 - **Waybar status integration** ([#14])
 - **Typing characters beyond ASCII** ([#15])
-- **Full-project security review** ([#16])
 - **A week of daily real-world use and tuning** ([#17])
 
 ## Out of scope
@@ -102,5 +101,4 @@ For the full list of commands and configuration options, see [docs/usage.md](usa
 
 [#14]: https://github.com/scottzach1/ztt/issues/14
 [#15]: https://github.com/scottzach1/ztt/issues/15
-[#16]: https://github.com/scottzach1/ztt/issues/16
 [#17]: https://github.com/scottzach1/ztt/issues/17

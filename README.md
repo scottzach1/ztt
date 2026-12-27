@@ -68,8 +68,8 @@ Please keep these limits in mind before trying it:
 - **GPU memory.** The default model uses roughly 1.3 GB of VRAM while loaded.
 - **No persistence.** Dictation history lives only in the daemon's memory and is cleared
   when the service restarts or you log out.
-- **Security review pending ([#16]).** Individual changes have been reviewed, and the
-  service is hardened, but the whole-project security audit has not yet been carried out.
+- **No independent security audit.** An AI model reviewed the whole project and found nothing
+  serious. [docs/security.md](docs/security.md) says what ztt cannot protect you from.
 
 ## Requirements
 
@@ -283,4 +283,3 @@ sentence from the [LibriSpeech corpus](https://www.openslr.org/12), which is lic
 attribution, and that of the libraries.
 
 [#15]: https://github.com/scottzach1/ztt/issues/15
-[#16]: https://github.com/scottzach1/ztt/issues/16

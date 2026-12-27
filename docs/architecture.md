@@ -104,6 +104,11 @@ is an empty transcript, which the default model returns for silence.
 is transcribed but only goes to the history, and a notification says so. If no sound arrives for
 three seconds, the recording fails.
 
+**Sleep.** When the computer wakes up, ztt ends the recording and stops typing. What was said
+goes to the history and is not typed, because the lock screen may be showing. ztt notices the
+sleep by comparing two clocks, one of which stops during sleep. It does that at least once a
+second during a dictation, and before each key.
+
 **`status`** reports the first of these that is true: `opening` (the microphone gives no sound
 yet), `listening`, `working`, `loading`, `no-model`, `idle`.
 
@@ -291,13 +296,17 @@ is read-only for the service. Without systemd, the daemon creates it.
 
 Requests and replies are one line of JSON each. The main loop polls the listener and the clients
 without blocking. A client has two seconds to send its request. At most 32 can be connected, and
-8 more that follow the status. A follower that does not read is dropped.
+8 more that follow the status. If they are all taken, the one that has waited longest without a
+request makes room. A follower that does not read is dropped.
 
 If no daemon runs, a command fails and says how to start it. It does not start one itself,
 because that daemon would miss the protection of the systemd service.
 
 When something fails after the command has ended, `notify-send` shows it. Notifications never
 contain what you said.
+
+A thread reads the config for `ztt reload`, so that a disk that hangs does not keep `stop`
+waiting. Only one reload at a time can do that.
 
 Replies carry the version of the daemon. If it differs from that of the command, the command
 still works, and says on standard error to restart the service.
@@ -332,6 +341,7 @@ There is no async runtime and no HTTP library. ztt runs these programs: `parec`,
 |---|---|---|
 | Unit | `core`: every order of events, config, replacements, keys, damaged messages | Every change |
 | Program | The real program and engine with a small model, and stand-ins for `parec`, `notify-send` and the compositor | Every change, also in CI |
+| Fuzz | Config, messages, replacements, events, the socket, [with these results](security.md#checks) | Once, in the review of the whole project |
 | Headless | `dev/headless.sh`: a real river in a private session, a script in place of `parec` that plays known speech, a held hotkey, and Ghostty and Chrome showing what they receive | By hand, for changes to the daemon, engine or typing |
 | Real session | A real voice and microphone, the GPU, the lock screen, suspend | By hand |
 
