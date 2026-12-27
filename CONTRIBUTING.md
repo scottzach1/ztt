@@ -83,6 +83,11 @@ When a mistake turns up that could happen again, add a rule for it with the fix:
 The message must say why, and what to do instead. To make an exception, silence the
 rule on that line and give the reason.
 
+## Docs
+
+GitHub makes a link of `#12` in commits, issues and pull requests, but not in files. So write
+`[#12]` in the docs, and add its address at the end of the file.
+
 ## Changes
 
 1. Branch from `main` as `type/short-name`, for example `feat/recording`.

@@ -1,7 +1,7 @@
 # Code layout
 
-**Status:** proposed in #1. [Architecture](architecture.md) says what the parts do and
-why. This says where the code goes, what passes between the parts, and the order of work.
+**Status:** built, and agreed in [#1]. [Architecture](architecture.md) says what the parts do and
+why. This says where the code is and what passes between the parts.
 
 ## Files
 
@@ -9,6 +9,7 @@ why. This says where the code goes, what passes between the parts, and the order
 crates/core/src/          no Wayland, sockets, files, processes or clock
   config.rs               Config, reading it from TOML, changing the model line
   message.rs              Command and Reply, one line of JSON each
+  event.rs                Event and Effect: what the session hears and wants
   session.rs              Session: from events to effects
   text.rs                 replacements, control characters, typographic marks
   keys.rs                 Key: from text to key presses
@@ -29,12 +30,15 @@ crates/ztt/src/
   engine.rs               transcribe.cpp
   speech.s16              a sentence, to warm up and for the tests
   typist.rs               the virtual keyboard
-  orb.rs                  the window of the orb
+  orb.rs                  the thread that shows the orb
+  window.rs               its window, which only knows pixels
   font.rs                 its letters
   appearance.rs           asking the desktop for its colours
   models.rs               listing, downloading and choosing
   programs.rs             the only place that starts programs
-  wake.rs                 how threads wake up the main loop
+  wake.rs                 how threads wait, and wake each other up
+
+crates/*/tests/           whole dictations in core, and the real program
 
 dist/ztt.service
 crates/ztt/examples/hold.rs   a keyboard for the script below
@@ -49,7 +53,7 @@ enum Command { Start, Stop, Toggle, Cancel, Status { follow: bool }, History,
                Type(Option<u64>), Text(Option<u64>), Clear, Use(String), Reload }
 struct Reply { version: String, result: Result<Answer, String> }
 
-// core::session. Take is the number of a dictation, Client that of who asked.
+// core::event. Take is the number of a dictation, Client that of who asked.
 enum Event {
     Command(Client, Command),
     Config(Client, Result<Config, String>), // read again, for `reload`
@@ -72,6 +76,8 @@ enum Effect {
     Notify(Notice),                         // fixed texts, never what was said
     Abort,                                  // a transcription that cannot be cancelled
 }
+
+// core::session
 impl Session {
     fn handle(&mut self, event: Event, now: Millis) -> Vec<Effect>;
     fn deadline(&self) -> Option<Millis>;   // when it wants a Tick
@@ -110,22 +116,4 @@ Functions return `Result<_, String>` with a message for the user, as in zbspwm a
 Wrong usage and config are told apart from other failures for the exit code, unless it is
 the daemon that finds the mistake for `ztt reload`.
 
-## Order of work
-
-Each line is a pull request. They are reviewed and merged one after the other.
-
-| Pull request | Issues | Works afterwards |
-|---|---|---|
-| Checks, rules and CI, with the keys in `core` | #2, #4 | `dev/check.sh` |
-| Config, messages, session, cleaning the text | #3, #4 | Tests only |
-| Daemon, commands, recording | #5, #6 | `ztt start` and `stop`, without a result |
-| Engine, with a model file that is already there | #7 | `ztt history` shows what was said |
-| Typing | #8 | Dictating |
-| Headless tests | #9 | The same, checked in river |
-| Service | #10 | Trying it out in the real session |
-| Vocabulary and replacements | #11 | |
-| Picking, typing and copying from the history | #12 | `ztt pick` |
-| Models | #13 | `ztt model` |
-| Status for Waybar | #14 | |
-| Letters beyond ASCII | #15 | |
-| Security review of everything | #16 | Ready for daily use, which #17 tries for a week |
+[#1]: https://github.com/scottzach1/ztt/issues/1

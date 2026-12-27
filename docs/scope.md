@@ -1,6 +1,6 @@
 # Scope
 
-**Status:** proposed in #1. The decisions behind it are at the end.
+**Status:** agreed in [#1]. The decisions behind it are at the end.
 
 ## Goal
 
@@ -92,15 +92,16 @@ font = "sans-serif"     # any name that `fc-match` knows
 
 ## In scope
 
-| Area | What | Milestone |
+| Area | What | State |
 |---|---|---|
-| Dictating | Hold or tap, transcribe, type | M1 |
-| Service | Always loaded, locked down, started from river | M1 |
-| Dictionary | Vocabulary for the model, and replacements for any model | M2 |
-| History | The last 50, typed or copied from a menu | M2 |
-| Models | List, download and switch. Parakeet, Whisper, Cohere and others | M3 |
-| Status | For Waybar | M3 |
-| Letters | More than ASCII | M3 |
+| Dictating | Hold or tap, transcribe, type | Done |
+| Service | Always loaded, locked down, started from river | Done |
+| Dictionary | Vocabulary for the model, and replacements for any model | Done |
+| History | The last 50, typed or copied from a menu | Done |
+| Models | List, download and switch. Parakeet, Whisper, Cohere and others | Done |
+| Orb | Shows that the microphone is open, and what it hears so far | Done |
+| Status | For Waybar | [#14] |
+| Letters | More than ASCII | [#15] |
 
 ## Out of scope
 
@@ -108,7 +109,7 @@ font = "sans-serif"     # any name that `fc-match` knows
 |---|---|
 | Hotkeys | `sxhkdrc`, or whatever starts commands |
 | Cleaning up or rewriting with a language model | Not for now. Parakeet leaves out most fillers itself |
-| Text while you still speak | Not for now. It would have to be corrected in the window |
+| Typing while you still speak | Not for now. It would have to be corrected in the window |
 | Commands by voice, meetings, reading aloud | Not planned |
 | Keeping recordings, or the history on disk | Not planned, on purpose |
 | A tray icon, or a window other than the orb | The config file, and Waybar |
@@ -134,7 +135,7 @@ font = "sans-serif"     # any name that `fc-match` knows
 
 ## Decisions
 
-Proposed in #1. Numbers 1 to 4 were agreed with the user beforehand.
+Agreed in [#1].
 
 1. **Commands only.** Hotkeys are set in `sxhkdrc`, for holding and for tapping.
 2. **The history is in memory only,** at most 50 by default, and never on disk.
@@ -146,3 +147,7 @@ Proposed in #1. Numbers 1 to 4 were agreed with the user beforehand.
 6. **A recording that reaches `max_seconds` is not typed.** Its end was probably missed,
    for example because the screen was locked, so typing could reach the lock screen.
 7. **Audience:** personal for now, as for zbspwm.
+
+[#1]: https://github.com/scottzach1/ztt/issues/1
+[#14]: https://github.com/scottzach1/ztt/issues/14
+[#15]: https://github.com/scottzach1/ztt/issues/15

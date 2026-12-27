@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** proposed in #1. Details may change as M1 tests the assumptions.
+**Status:** built, and agreed in [#1]. [Code layout](code-layout.md) says which file does what.
 
 ## Shape
 
@@ -21,19 +21,7 @@ process. That process has to stay, because loading a model takes seconds.
 | Crate | Contains | Must not contain |
 |---|---|---|
 | `core` | Config, messages, the states of a dictation, replacements, history, text to keys, the list of models, what the orb looks like | Wayland, sockets, files, processes, the clock |
-| `ztt` | Everything below, in one program | Decisions that could be tested in `core` |
-
-| Module of `ztt` | Does |
-|---|---|
-| `cli` | Arguments, exit codes, the menu, copying |
-| `programs` | The only place that starts other programs |
-| `daemon` | The main loop, and what follows from what |
-| `socket` | Lock, listener, requests and replies |
-| `recorder` | Runs `parec` and collects samples |
-| `engine` | Loads a model and transcribes |
-| `typist` | Presses keys |
-| `orb`, `font` | Shows the state at the bottom of the screen, and what was said so far |
-| `models` | Finds, downloads and checks model files |
+| `ztt` | Everything else, in one program | Decisions that could be tested in `core` |
 
 ## Rules
 
@@ -120,7 +108,7 @@ Reads can end inside a sample, so up to three bytes wait for the next one.
 parec --raw --format=float32le --rate=16000 --channels=1 --latency-msec=20 --client-name=ztt [--device=NAME]
 ```
 
-PulseAudio converts from the 32 kHz stereo of the C920. Two minutes take 7.7 MB.
+PulseAudio converts from the 32 kHz stereo of the C920. Two minutes take 7.7 MB, and ten 38 MB.
 
 ## Transcribing
 
@@ -205,7 +193,7 @@ every millisecond, so 100 characters take 0.26 seconds.
 the pause or while typing. The virtual keyboard has its own modifiers, so the text
 arrives unchanged in each case and starts no hotkeys.
 
-**Other letters.** Typographic quotes and dashes become plain ones. #15 adds letters such
+**Other letters.** Typographic quotes and dashes become plain ones. [#15] adds letters such
 as é to unused function keys, F13 and up, for each text. That worked in foot and Chrome.
 Until then, a text with any other character is not typed at all, but kept in the
 history with a notification.
@@ -371,10 +359,14 @@ Checked on 2026-12-27 on the Ryzen 5900X and RTX 3080, with river 0.5.2.
 
 | Risk | Response |
 |---|---|
-| The first word is cut off | `status` tells when the microphone is ready. #17 tries it with a real voice. If it is bad, add a sound |
-| The model is worse with a real room and accent | Models can be exchanged. #17 |
-| Windows other than those tested lose characters | `dev/headless.sh` tests Chrome and Ghostty, #17 the rest. The pause can be made longer |
+| The first word is cut off | `status` tells when the microphone is ready. [#17] tries it with a real voice. If it is bad, add a sound |
+| The model is worse with a real room and accent | Models can be exchanged. [#17] |
+| Windows other than those tested lose characters | `dev/headless.sh` tests Chrome and Ghostty, [#17] the rest. The pause can be made longer |
 | transcribe.cpp is young and changes quickly | Only `engine` uses it, at a fixed version |
 | A damaged model file attacks the C++ code | Checksums, and a service that can do little |
 | The build is slow in CI | Keep the build of the engine between runs |
 | Games need the GPU's memory | `device = "cpu"`, or stop the service |
+
+[#1]: https://github.com/scottzach1/ztt/issues/1
+[#15]: https://github.com/scottzach1/ztt/issues/15
+[#17]: https://github.com/scottzach1/ztt/issues/17
