@@ -133,8 +133,10 @@ Two minutes of sound take 7.7 MB of memory, and ten minutes 38 MB.
 
 transcribe.cpp runs 16 families of models, each from a single file, on the GPU through Vulkan or
 on the CPU. Its official Rust crate, `transcribe-cpp`, builds it from source, which needs CMake,
-and for the GPU also `glslc` and the SPIR-V headers. The alternative was ONNX Runtime, which
-needs separate code for each family, and CUDA for the GPU.
+and for the GPU also `glslc` and the SPIR-V headers. The Arch package has the code for each kind
+of processor, and that for the GPU, as libraries of their own in `/usr/lib/ztt`. ztt picks the
+one that fits when it starts, and needs no Vulkan driver to run. The alternative was ONNX
+Runtime, which needs separate code for each family, and CUDA for the GPU.
 
 - **Warming up.** The first run on a GPU takes 7 seconds, because the driver prepares its
   shaders. The daemon gets this over with by transcribing a spoken sentence before it reports

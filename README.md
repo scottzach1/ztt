@@ -61,7 +61,8 @@ Please keep these limits in mind before trying it:
   implements `zwp_virtual_keyboard_v1`—and `wlr-layer-shell` for the floating pill—such as
   Sway or Hyprland should work, though none have been tested yet. GNOME and KDE are not
   supported because they do not allow virtual keyboard typing this way.
-- **Source build only.** ztt is not packaged in the AUR or distribution repositories.
+- **Packaged for Arch Linux only.** Each release has an Arch package. ztt is not in the AUR or in
+  any distribution's repositories, so it does not update by itself.
 - **CPU mode has no live captions.** CPU transcription is still fast (about 0.33 s for 10
   seconds of speech on a Ryzen 5900X, compared to 0.07 s on an RTX 3080), but live preview
   text above the pill requires a GPU.
@@ -78,59 +79,43 @@ Please keep these limits in mind before trying it:
 - PulseAudio, or PipeWire with its PulseAudio compatibility server, and `parec`
   (in `libpulse` on Arch, `pulseaudio-utils` on Debian, Ubuntu and Fedora).
 - A systemd user session for the background service.
-- Build tools: Rust 1.89 or newer (from `rustup` if your distribution's is older), CMake, and a
-  C++ compiler. For a GPU build, you also need `shaderc` (`glslc`), SPIR-V headers, Vulkan
-  headers, the Vulkan ICD loader, and the Vulkan driver for your GPU.
-- Optional runtime helpers:
-  - `fuzzel` (or any dmenu-compatible menu) for `ztt pick`
-  - `wl-clipboard` (`wl-copy`) for `ztt copy` and copying from the menu
-  - `libnotify` (`notify-send`) for desktop error notifications
-  - `curl` for downloading models with `ztt model get`
-  - `busctl` (systemd) and `fc-match` (fontconfig) for matching your desktop theme and font
-    in the pill
+- An x86-64 processor. A GPU with a Vulkan driver is faster and adds the live captions, but the
+  CPU alone is fine.
+
+On Arch Linux, the package installs what ztt needs and lists what is optional: `fuzzel` (or any
+dmenu-compatible menu) for `ztt pick`, `wl-clipboard` for `ztt copy`, `libnotify` for error
+notifications, and the Vulkan driver for your GPU, such as `nvidia-utils`, `vulkan-radeon`, or
+`vulkan-intel`. For other distributions, [CONTRIBUTING.md](CONTRIBUTING.md#building-and-testing)
+says how to build ztt.
 
 ## Installing
 
-Clone the repository:
+On Arch Linux, download the package of the latest release and install it:
+
+```sh
+curl -fLO https://github.com/scottzach1/ztt/releases/latest/download/ztt-x86_64.pkg.tar.zst
+sudo pacman -U ztt-x86_64.pkg.tar.zst
+```
+
+It uses the GPU if there is a Vulkan driver, and the CPU otherwise. If there is no GPU, put
+`device = "cpu"` in `~/.config/ztt/config.toml`, so that `ztt status` does not report it as a
+problem.
+
+If you built ztt with `dev/install.sh` before, remove that copy, which would run instead of the
+packaged one:
+
+```sh
+rm ~/.local/bin/ztt ~/.config/systemd/user/ztt.service
+systemctl --user daemon-reload
+```
+
+To build the package yourself, which takes a few minutes:
 
 ```sh
 git clone https://github.com/scottzach1/ztt.git
-cd ztt
+cd ztt/dist
+makepkg -si
 ```
-
-Both installation paths below were verified in a clean Arch Linux container. Building takes
-roughly one to three minutes on a Ryzen 5900X. If you already use `rustup` instead of
-Arch's `rust` package, leave `rust` out of the `pacman` command.
-
-### With a GPU (Vulkan)
-
-Install the dependencies (plus the Vulkan driver for your GPU, such as `nvidia-utils`,
-`vulkan-radeon`, or `vulkan-intel`) and run the installer:
-
-```sh
-sudo pacman -S --needed git base-devel rust cmake shaderc spirv-headers vulkan-headers vulkan-icd-loader libpulse libnotify wl-clipboard fuzzel
-dev/install.sh
-```
-
-### Without a GPU (CPU only)
-
-```sh
-sudo pacman -S --needed git base-devel rust cmake libpulse libnotify wl-clipboard fuzzel
-dev/install.sh --cpu
-```
-
-Then tell ztt not to probe Vulkan by creating `~/.config/ztt/config.toml` with:
-
-```toml
-device = "cpu"
-```
-
-### What the installer does
-
-`dev/install.sh` compiles `ztt`, installs the binary to `~/.local/bin/ztt`, places the
-systemd unit at `~/.config/systemd/user/ztt.service`, reloads systemd, and restarts the
-service if it is already running. It does not touch your configuration files. Make sure
-`~/.local/bin` is in `PATH`, including in the environment used by your hotkey daemon.
 
 ### Download a speech model
 
@@ -207,26 +192,27 @@ load it.
 
 ### Updating
 
+`pacman -Syu` does not update ztt. Download and install the new release with the same two
+commands, then restart the service, which clears the history:
+
 ```sh
-git pull
-dev/install.sh
+systemctl --user daemon-reload
+systemctl --user restart ztt.service
 ```
 
-Pass `--cpu` again if you installed the CPU-only build. Re-running the installer restarts
-the running daemon, which clears any in-memory history.
+If you use an AUR helper such as paru, add `IgnorePkg = ztt` under `[options]` in
+`/etc/pacman.conf`. Otherwise the helper offers any newer AUR package that is called `ztt`, even
+if somebody else made it. `pacman -U` still updates the package.
 
 ### Uninstalling
 
-Stop the service, remove the installed files, and drop any lines you added to your
-compositor startup file, hotkey configuration, and screen locker:
-
 ```sh
 systemctl --user stop ztt.service
-rm ~/.local/bin/ztt ~/.config/systemd/user/ztt.service
-systemctl --user daemon-reload
+sudo pacman -R ztt
 ```
 
-To remove downloaded models, configuration, and the GPU shader cache as well:
+Drop the lines you added to your compositor startup file, hotkey configuration, and screen
+locker. To remove downloaded models, configuration, and the GPU shader cache as well:
 
 ```sh
 rm -r ~/.local/share/ztt ~/.config/ztt ~/.cache/ztt

@@ -30,6 +30,7 @@ The program links transcribe.cpp, which contains the other three:
   Silero VAD      MIT, Copyright (c) 2020-present Silero Team
 
 Their licence texts are in THIRD-PARTY-LICENSES.md and LICENSE of the crate transcribe-cpp-sys.
+The Arch package installs those, and the texts of the other crates, in /usr/share/licenses/ztt.
 Whoever passes on a built ztt has to pass on this file and those texts with it, because the
 recording and these libraries are inside the program.
 

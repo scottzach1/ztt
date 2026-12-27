@@ -20,7 +20,7 @@ For anything else, [open an issue](https://github.com/scottzach1/ztt/issues/new)
 - what you did, what you expected, and what happened instead
 - the output of `ztt --version` and `ztt status`
 - your compositor and its version
-- whether you built for the GPU or with `--cpu`, and which GPU you have
+- whether you installed the package or built ztt yourself, and which GPU you have
 - the lines around the problem from `journalctl --user -u ztt.service`
 
 Issues are public, so read the output and the log lines before you post them. Please do not send
@@ -28,7 +28,16 @@ recordings, or dictations with anything private in them.
 
 ## Building and testing
 
-The [README](README.md#requirements) lists what to install. Then:
+You need Rust 1.89 or newer (from `rustup` if your distribution's is older), CMake and a C++
+compiler. To build for the GPU, you also need `glslc`, the headers of SPIR-V and Vulkan, and the
+Vulkan loader. On Arch:
+
+```sh
+sudo pacman -S --needed git base-devel rust cmake libpulse
+sudo pacman -S --needed shaderc spirv-headers vulkan-headers vulkan-icd-loader   # for the GPU
+```
+
+Then:
 
 ```sh
 cargo build                       # for the CPU
@@ -48,6 +57,19 @@ If you change the daemon, the engine or the typing, also run `dev/headless.sh ta
 It dictates recorded speech into real windows in a private river session, and leaves your own
 session alone. It needs river, [zbspwm](https://github.com/scottzach1/zbspwm), grim, Ghostty,
 fuzzel, wl-clipboard, jq, Python and Chrome. If you cannot run it, say so in the pull request.
+
+`dev/install.sh` builds ztt for your own processor and installs it for your user only, in
+`~/.local/bin` and `~/.config/systemd/user`. With `--cpu` it leaves out the GPU. It is the way to
+try your changes, and to install ztt where there is no package. Both copies take the place of a
+package that is installed too, so remove them to go back to that.
+
+`dist/PKGBUILD` builds the Arch package from the released tag. The `package` workflow builds it for
+each release, tries it in a clean container, and adds it to the release. To build one from your own
+commit, set `ZTT_SOURCE`:
+
+```sh
+cd dist && ZTT_SOURCE="git+file://$PWD/..#commit=$(git rev-parse HEAD)" makepkg
+```
 
 Set up the Git hooks once per clone. They check your commit messages, and look for secrets
 before each commit:

@@ -43,18 +43,20 @@ crates/ztt/tests/daemon/      the real program, with stand-ins for what surround
 crates/ztt/examples/hold.rs   a keyboard that holds a hotkey, for dev/headless.sh
 
 dist/ztt.service              the systemd unit
+dist/PKGBUILD                 the Arch package
 
 dev/
   install.sh              builds and installs ztt
   check.sh                every check that CI runs
   headless.sh             dictates into real windows in a private river
+  try-installed.py        dictates a sentence with an installed package
   tools.sh, tools.txt     downloads the checking tools, with their checksums
   model.sh                downloads the small model for the tests
   hooks/                  Git hooks for commit messages and secrets
   rules/, rule-tests/     our own ast-grep rules and examples for them
   demo/                   makes the banner and the recordings in docs/media
 
-.github/workflows/        runs dev/check.sh for pull requests and main
+.github/workflows/        runs dev/check.sh for pull requests and main, and makes the package
 ```
 
 ## Types that hold it together

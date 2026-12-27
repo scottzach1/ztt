@@ -232,12 +232,13 @@ in a bug report.
 - **"the daemon is not running"** — Start it with `systemctl --user restart ztt.service`
   after ensuring `WAYLAND_DISPLAY` is imported (`systemctl --user import-environment
   WAYLAND_DISPLAY`). Check `journalctl --user -u ztt.service` if it exited immediately.
-- **Hotkeys do nothing** — Make sure `~/.local/bin` is on `PATH` in your hotkey daemon's
-  environment, or use the full path `~/.local/bin/ztt` in your bindings.
+- **Hotkeys do nothing** — Run the same command in a terminal to see what is wrong. If you
+  built ztt with `dev/install.sh`, make sure `~/.local/bin` is on `PATH` in your hotkey
+  daemon's environment.
 - **`state` is `"no-model"`** — Download the configured model with `ztt model get
   parakeet-unified-en-0.6b` (or whichever model you configured) and run `ztt reload`.
 - **Running on CPU despite `device = "gpu"`** — Check the `problem` field in `ztt status`.
-  Common causes are building with `dev/install.sh --cpu`, a missing Vulkan ICD driver, or
+  Common causes are a missing Vulkan driver, building with `dev/install.sh --cpu`, or
   the GPU being out of memory.
 - **Wrong microphone or "The microphone gives no sound."** — List PulseAudio/PipeWire
   sources with `pactl list short sources`, copy the desired source name into `microphone`
