@@ -9,7 +9,7 @@ use transcribe_cpp::{
 };
 use ztt_core::catalog;
 use ztt_core::config::Device;
-use ztt_core::session::{Loaded, Model as About, Take, Transcript};
+use ztt_core::event::{Loaded, Model as About, Take, Transcript};
 
 use crate::daemon::Message;
 use crate::files;

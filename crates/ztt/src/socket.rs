@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use rustix::event::PollFlags;
 use rustix::fs::{FlockOperation, flock};
 use rustix::process::getuid;
+use ztt_core::event::Client;
 use ztt_core::message::{Command, from_line};
-use ztt_core::session::Client;
 
 const MAX_REQUEST: usize = 8192;
 const MAX_CLIENTS: usize = 32;

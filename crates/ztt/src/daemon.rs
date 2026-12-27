@@ -8,10 +8,9 @@ use std::time::{Duration, Instant};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
+use ztt_core::event::{Client, Effect, Event, Loaded, Millis, Recorded, Take, Transcript};
 use ztt_core::message::{Answer, Command, Reply, State, to_line};
-use ztt_core::session::{
-    Client, Effect, Event, Loaded, Millis, Recorded, Session, Take, Transcript,
-};
+use ztt_core::session::Session;
 use ztt_core::text::clean;
 
 use crate::cli::Failure;

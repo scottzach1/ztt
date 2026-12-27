@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
-use ztt_core::session::{Millis, Recorded, Take};
+use ztt_core::event::{Millis, Recorded, Take};
 
 use crate::daemon::Message;
 use crate::orb::Loudness;
