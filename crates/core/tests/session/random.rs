@@ -17,6 +17,8 @@ struct World {
     previewing: bool,
     typing: bool,
     loading: bool,
+    /// After `finish` or a sleep, until somebody asks for more.
+    is_quiet: bool,
     /// Who waits for the model.
     asked: Option<u64>,
 }
@@ -27,6 +29,7 @@ impl World {
         for effect in effects {
             match effect {
                 Effect::Record(take) => {
+                    self.is_quiet = false;
                     self.open.push(take);
                     self.unstopped.push(take);
                     self.samples.push(take);
@@ -53,6 +56,7 @@ impl World {
                     self.previewing = true;
                 }
                 Effect::Type(_) => {
+                    assert!(!self.is_quiet, "it types into the lock screen");
                     assert!(!self.transcribing && !self.typing);
                     self.typing = true;
                 }
@@ -164,6 +168,7 @@ fn random_events_keep_the_promises() {
                 4 if pick(8) == 0 => Event::Slept,
                 4 => command(Command::Toggle),
                 5 if pick(3) == 0 => command(Command::Cancel),
+                5 if pick(8) == 0 => command(Command::Finish),
                 6 if pick(3) == 0 => {
                     command(Command::Use(["n", "o", "../n"][pick(3) as usize].into()))
                 }
@@ -180,13 +185,18 @@ fn random_events_keep_the_promises() {
                 asker = None;
             }
             let was_loaded = matches!(event, Event::Loaded(_));
-            let has_slept = matches!(event, Event::Slept);
+            let has_finished = matches!(event, Event::Slept | Event::Command(_, Command::Finish));
+            if has_finished {
+                world.is_quiet = true;
+            } else if matches!(event, Event::Command(_, Command::Type(_))) {
+                world.is_quiet = false;
+            }
             let effects = test.session.handle(event, test.now);
             world.check_replies(asker, was_loaded, &effects);
             if !world.carry_out(effects) {
                 continue 'daemon;
             }
-            assert!(!has_slept || world.unstopped.is_empty());
+            assert!(!has_finished || world.unstopped.is_empty());
         }
         // Left alone, it closes the microphone after `max_seconds`.
         let latest = test.now + 10_000;

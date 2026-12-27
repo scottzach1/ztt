@@ -12,6 +12,7 @@ control, and troubleshooting step. For installation and initial compositor setup
 | `ztt stop` | Finish recording, transcribe, and type into the focused window |
 | `ztt toggle` | Start recording if idle, or stop if already recording |
 | `ztt cancel` | Abort any active recording, queued dictation, transcription, or typing |
+| `ztt finish` | Stop like `ztt stop`, but only save the text to the history. For before the screen locks |
 | `ztt status [--follow]` | Print daemon state as JSON once, or stream updates with `--follow` |
 | `ztt pick` | Open recent dictations in the configured menu (Enter types, `Alt+1` copies) |
 | `ztt history` | Print remembered dictations with their numbers, newest first |

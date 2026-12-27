@@ -6,8 +6,8 @@
 #
 # Recorded speech takes the place of the microphone, and a replacement turns it into every
 # character on the keyboard. Super + d is held on another keyboard, as when holding to talk.
-# Needs river, zbspwm, grim, ghostty, fuzzel, wl-clipboard, jq, and Chrome for its windows. The real
-# session is not touched.
+# Needs river, zbspwm, hypridle, grim, ghostty, fuzzel, wl-clipboard, jq, and Chrome for its
+# windows. The real session is not touched.
 # shellcheck disable=SC2016,SC2329 # until_true and one run what is in the strings.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -131,8 +131,19 @@ one() (
 	"$hold" ctrl+space 80 1
 	until_true '[ "$(state)" = idle ]' || fail "one tap records"
 	[ "$(ztt history | wc -l)" = 1 ] || fail "one tap was written down"
+	# Something that locks the screen would do so after a second, but not while it records.
+	printf 'general {\n}\nlistener {\ntimeout = 1\non-timeout = echo idle >>%s/idle\n}\n' "$dir" >"$dir/hypridle.conf"
+	# It wants both buses, and gets one of its own.
+	dbus-daemon --session --nofork --address="unix:path=$dir/bus" &
+	until_true '[ -S "$dir/bus" ]' || fail "dbus-daemon did not start"
+	DBUS_SESSION_BUS_ADDRESS=unix:path=$dir/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=$dir/bus \
+		hypridle -c "$dir/hypridle.conf" >"$dir/hypridle.log" 2>&1 &
+	until_true '[ -s "$dir/idle" ]' || fail "hypridle does not work"
 	"$hold" ctrl+space 80 2
-	sleep 1
+	sleep 0.5
+	: >"$dir/idle"
+	sleep 2.5
+	[ ! -s "$dir/idle" ] || fail "the screen is idle while it records"
 	[ "$(state)" = listening ] || fail "two taps do not record: $(state)"
 	until_true has_bars || fail "the orb has no bars"
 	is_light || fail "the orb is not light, as the desktop is"
@@ -142,6 +153,7 @@ one() (
 	until_true '[ "$(state)" = idle ]' && sleep 0.2
 	! has_bars || fail "the orb is still there"
 	! has_caption || fail "the text is still there"
+	until_true '[ -s "$dir/idle" ]' || fail "the screen never gets idle again"
 
 	# Once each time that it was shown.
 	[ "$(wc -l <"$dir/asked")" -le 10 ] || fail "asked for the theme $(wc -l <"$dir/asked") times"

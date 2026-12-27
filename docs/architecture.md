@@ -97,6 +97,9 @@ stops typing before the next key. Entries that are already in the history stay. 
 the typist count as busy until they answer, so a late answer cannot be mistaken for the next
 one.
 
+**`finish`** is for before the screen locks. It ends the recording like `stop`, but the text only
+goes to the history, also if it was being transcribed already. If ztt was typing, it stops.
+
 **Accidents.** A recording with less than 0.2 seconds of sound before `stop` is thrown away. So
 is an empty transcript, which the default model returns for silence.
 
@@ -240,6 +243,11 @@ compositor through a memfd. This takes 1 to 2 % of a CPU core, or 7 % on a scree
 scale. The bars follow a single number, the loudness of the last samples, which the recorder
 updates.
 
+**Staying awake.** While the window is there, it asks the compositor with
+`zwp_idle_inhibit_manager_v1` not to become idle. Otherwise the screen would lock in the middle of
+a long dictation without the keyboard. Compositors without that protocol lock as
+always, and so does hypridle with `ignore_wayland_inhibit`.
+
 If the compositor has no layer shell, as in GNOME, or something else fails, the log says so.
 Everything else then works without the orb until ztt restarts.
 
@@ -329,7 +337,7 @@ Without systemd, the next daemon replaces the socket if its lock is free.
 |---|---|
 | `transcribe-cpp` | Speech recognition |
 | `wayland-client`, `wayland-protocols-misc`, `wayland-backend` | The virtual keyboard |
-| `wayland-protocols-wlr`, `ab_glyph` | The orb and its text |
+| `wayland-protocols`, `wayland-protocols-wlr`, `ab_glyph` | The orb and its text |
 | `toml`, `serde`, `serde_json` | Config and messages |
 | `rustix` | Polling, locks, memfd, the user's id |
 | `sha2` | Checksums of models |

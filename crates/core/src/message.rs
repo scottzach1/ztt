@@ -11,6 +11,8 @@ pub enum Command {
     Stop,
     Toggle,
     Cancel,
+    /// Before the screen locks. Keeps what was said, and types nothing.
+    Finish,
     Status {
         follow: bool,
     },

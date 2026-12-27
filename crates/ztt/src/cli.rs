@@ -12,6 +12,7 @@ Usage: ztt COMMAND
   start, stop         hold to talk, or tap twice to talk until the next tap
   toggle              tap to start, tap to stop
   cancel              stop everything: recording, transcribing and typing
+  finish              stop, but only write it to the history: before the screen locks
   status [--follow]   what ztt is doing, as JSON
   pick                choose an earlier dictation in a menu, to type or copy it
   history             print them with their numbers, newest first
@@ -62,6 +63,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), Failure> {
         ["stop"] => Command::Stop,
         ["toggle"] => Command::Toggle,
         ["cancel"] => Command::Cancel,
+        ["finish"] => Command::Finish,
         ["status"] => Command::Status { follow: false },
         ["status", "--follow"] => Command::Status { follow: true },
         ["history"] => Command::History,

@@ -180,15 +180,17 @@ load it.
    	ztt pick
    ```
 
-3. **Cancel dictation before the screen locks.** Wayland virtual keyboards can type into
-   lock screens, so cancel any active recording or pending typing before launching your
-   locker. For `hypridle.conf` (and anywhere else you invoke your locker):
+3. **Finish dictation before the screen locks.** The screen stays awake while ztt records, but
+   you can still lock it yourself, and Wayland virtual keyboards can type into lock screens.
+   `ztt finish` ends the recording, keeps the text in the history, and types nothing. For
+   `hypridle.conf` (and anywhere else you invoke your locker):
 
    ```ini
-   lock_cmd = timeout 1 ztt cancel; pidof hyprlock || hyprlock
+   lock_cmd = timeout 1 ztt finish; pidof hyprlock || hyprlock
    ```
 
-   `timeout 1` guarantees the screen still locks even if ztt is unresponsive.
+   `timeout 1` guarantees the screen still locks even if ztt is unresponsive. The release
+   v0.1.0 only has `ztt cancel`, which throws the recording away.
 
 ### Updating
 

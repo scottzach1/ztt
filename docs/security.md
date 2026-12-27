@@ -72,15 +72,19 @@ words to your dictation while it records.
 River lets a virtual keyboard type into the lock screen, and ztt cannot see whether the screen is
 locked. Two things help:
 
-- **`ztt cancel` before locking** ends the recording, and stops a text that is being transcribed
-  or typed. The [README](../README.md#setting-it-up) shows how to add it to whatever locks the
+- **`ztt finish` before locking** ends the recording and stops any typing. What you said goes to
+  the history. The [README](../README.md#setting-it-up) shows how to add it to whatever locks the
   screen.
 - **When the computer sleeps,** ztt ends the dictation. The text goes to the history and is not
   typed. If ztt was typing at that moment, it stops.
 
-Without either, a recording goes on until `max_seconds` with the microphone open, and is then
-not typed. If you had just stopped it, or your hotkeys still work while the screen is locked and
-you stop it then, the text is typed into the password field, but not sent.
+While the pill is shown, ztt keeps the screen from locking by itself, so a dictation without the
+keyboard does not end there. If you walk away from one, the screen stays unlocked until
+`max_seconds` is over, and then for as long as usual. With `orb = false`, it locks as always.
+
+Without either of the two, a recording goes on until `max_seconds` with the microphone open, and
+is then not typed. If you had just stopped it, or your hotkeys still work while the screen is
+locked and you stop it then, the text is typed into the password field, but not sent.
 
 ## What ztt does not defend against
 

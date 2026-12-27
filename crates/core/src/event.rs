@@ -94,6 +94,7 @@ pub enum Notice {
     NoModel,
     TooLong,
     Slept,
+    Finished,
     MicrophoneLost,
     TranscribingFailed,
     Incomplete,
@@ -110,6 +111,7 @@ impl Notice {
             Self::NoModel => "There is no model. Run `ztt status` to see why.",
             Self::TooLong => "The dictation was too long to be typed. It is in the history.",
             Self::Slept => "The computer slept, so nothing is typed. See the history.",
+            Self::Finished => "The dictation is in the history, and was not typed to the end.",
             Self::MicrophoneLost => {
                 "The microphone stopped by itself. What it heard is in the history."
             }

@@ -55,8 +55,9 @@ the GPU.
 
 If you change the daemon, the engine or the typing, also run `dev/headless.sh target/debug/ztt`.
 It dictates recorded speech into real windows in a private river session, and leaves your own
-session alone. It needs river, [zbspwm](https://github.com/scottzach1/zbspwm), grim, Ghostty,
-fuzzel, wl-clipboard, jq, Python and Chrome. If you cannot run it, say so in the pull request.
+session alone. It needs river, [zbspwm](https://github.com/scottzach1/zbspwm), hypridle, grim,
+Ghostty, fuzzel, wl-clipboard, jq, Python and Chrome. If you cannot run it, say so in the pull
+request.
 
 `dev/install.sh` builds ztt for your own processor and installs it for your user only, in
 `~/.local/bin` and `~/.config/systemd/user`. With `--cpu` it leaves out the GPU. It is the way to

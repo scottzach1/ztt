@@ -320,6 +320,44 @@ fn nothing_goes_on_after_the_computer_slept() {
 }
 
 #[test]
+fn finish_keeps_what_was_said_and_types_nothing() {
+    let finished = Effect::Notify(Notice::Finished);
+    // While it records, without the key.
+    let mut test = Test::new();
+    test.does(Command::Toggle);
+    test.event(Event::Sound(1));
+    assert_eq!(
+        test.after(70_000, Command::Finish),
+        [Effect::StopRecording(1)]
+    );
+    assert_eq!(test.does(Command::Finish), []);
+    test.event(Event::Recorded(1, ENOUGH));
+    // The computer can sleep right after it was locked.
+    assert_eq!(test.event(Event::Slept), []);
+    assert_eq!(test.hears("one"), [Effect::Notify(Notice::Finished)]);
+
+    // While it transcribes.
+    test.dictate(2);
+    assert_eq!(test.does(Command::Finish), []);
+    assert_eq!(test.hears("two"), [Effect::Notify(Notice::Finished)]);
+
+    // While it types.
+    test.dictate(3);
+    assert_eq!(test.hears("three"), [typed("three ")]);
+    assert_eq!(test.does(Command::Finish), [Effect::CancelTyping, finished]);
+    assert_eq!(test.event(Event::Typed(Err("hung up".into()))), []);
+    assert_eq!(test.texts(), ["three", "two", "one"]);
+
+    // Before the microphone gives any sound, and while nothing goes on.
+    test.after(1000, Command::Start);
+    assert_eq!(test.does(Command::Finish), [Effect::Discard(4)]);
+    // Its key is still held.
+    assert_eq!(test.after(400, Command::Start), []);
+    assert_eq!(test.after(5, Command::Stop), []);
+    assert_eq!(test.does(Command::Finish), []);
+}
+
+#[test]
 fn a_silent_microphone_is_reported_once() {
     let mut test = Test::new();
     test.does(Command::Start);

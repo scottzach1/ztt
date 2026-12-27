@@ -516,6 +516,20 @@ fn what_is_cancelled_while_it_is_transcribed_is_forgotten() {
 }
 
 #[test]
+fn what_is_finished_goes_to_the_history_and_is_not_typed() {
+    let session = Session::new(WORKING);
+    session.start();
+    session.run("finish");
+    wait_for("closed microphone", || session.microphones() == (1, 0));
+    wait_for("text", || !session.prints(&["history"]).is_empty());
+    session.wait_for_state("idle");
+    wait_for("notification", || !session.read("notifications").is_empty());
+    let notifications = session.read("notifications");
+    assert_eq!(notifications.lines().count(), 1, "{notifications}");
+    assert!(notifications.contains("was not typed"), "{notifications}");
+}
+
+#[test]
 fn typing_can_be_cancelled_even_if_the_compositor_hangs() {
     let session = Session::new(WORKING);
     session.is_hanging.store(true, Ordering::Relaxed);

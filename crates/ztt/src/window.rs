@@ -1,5 +1,5 @@
 //! A window above all others at the bottom of the screen, which gets no keys and no clicks. It
-//! only knows pixels, and not what they mean.
+//! only knows pixels, and not what they mean. While it is there, the screen does not go idle.
 
 use std::fs::File;
 use std::io::ErrorKind;
@@ -18,6 +18,8 @@ use wayland_client::protocol::wl_surface::{self, WlSurface};
 use wayland_client::protocol::{wl_compositor::WlCompositor, wl_registry::WlRegistry};
 use wayland_client::protocol::{wl_region::WlRegion, wl_shm_pool::WlShmPool};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop};
+use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1;
+use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::{
     Layer, ZwlrLayerShellV1,
 };
@@ -42,6 +44,8 @@ struct Globals {
     compositor: WlCompositor,
     shm: WlShm,
     shell: ZwlrLayerShellV1,
+    /// Not every compositor has it.
+    awake: Option<ZwpIdleInhibitManagerV1>,
 }
 
 /// What the compositor's events change.
@@ -55,6 +59,7 @@ struct State {
 struct Window {
     surface: WlSurface,
     layer: ZwlrLayerSurfaceV1,
+    awake: Option<ZwpIdleInhibitorV1>,
     size: Size,
     buffers: Option<Buffers>,
     is_configured: bool,
@@ -90,6 +95,7 @@ impl Screen {
             compositor: globals.bind(&handle, 4..=6, ()).map_err(missing)?,
             shm: globals.bind(&handle, 1..=1, ()).map_err(missing)?,
             shell: globals.bind(&handle, 1..=4, ()).map_err(missing)?,
+            awake: globals.bind(&handle, 1..=1, ()).ok(),
         };
         Ok(Self {
             globals,
@@ -116,10 +122,14 @@ impl Screen {
         layer.set_size(size.width, size.height);
         layer.set_anchor(Anchor::Bottom);
         layer.set_margin(0, 0, FROM_THE_BOTTOM, 0);
+        // Otherwise a long dictation without the keyboard would end at the lock screen.
+        let awake = self.globals.awake.as_ref();
+        let awake = awake.map(|it| it.create_inhibitor(&surface, handle, ()));
         surface.commit();
         self.state.window = Some(Window {
             surface,
             layer,
+            awake,
             size,
             buffers: None,
             is_configured: false,
@@ -203,6 +213,9 @@ impl State {
     fn close(&mut self) {
         if let Some(mut window) = self.window.take() {
             window.forget_buffers();
+            if let Some(awake) = window.awake {
+                awake.destroy();
+            }
             window.layer.destroy();
             window.surface.destroy();
         }
@@ -325,3 +338,5 @@ delegate_noop!(State: WlRegion);
 delegate_noop!(State: WlShmPool);
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: ZwlrLayerShellV1);
+delegate_noop!(State: ZwpIdleInhibitManagerV1);
+delegate_noop!(State: ZwpIdleInhibitorV1);

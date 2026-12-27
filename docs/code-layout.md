@@ -63,7 +63,7 @@ dev/
 
 ```rust
 // core::message
-enum Command { Start, Stop, Toggle, Cancel, Status { follow: bool }, History,
+enum Command { Start, Stop, Toggle, Cancel, Finish, Status { follow: bool }, History,
                Type(Option<u64>), Text(Option<u64>), Clear, Use(String), Reload }
 struct Reply { version: String, result: Result<Answer, String> }
 

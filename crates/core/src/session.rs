@@ -260,7 +260,7 @@ impl Session {
                 }
             }
             Event::Loaded(loaded) => self.loaded(loaded, now, &mut effects),
-            Event::Slept => self.slept(now, &mut effects),
+            Event::Slept => self.finish(Notice::Slept, now, &mut effects),
             Event::Tick => self.tick(now, &mut effects),
         }
         self.transcribe_next(now, &mut effects);
@@ -290,6 +290,10 @@ impl Session {
             Command::Toggle => self.toggle(now, effects).map(|()| Answer::Done),
             Command::Cancel => {
                 self.cancel(now, effects);
+                Ok(Answer::Done)
+            }
+            Command::Finish => {
+                self.finish(Notice::Finished, now, effects);
                 Ok(Answer::Done)
             }
             Command::Status { .. } => Ok(Answer::Status(self.status())),
@@ -513,7 +517,7 @@ impl Session {
         }
         if recorded.sound < ACCIDENT {
             effects.push(Effect::Discard(take));
-            if ended.is_some() {
+            if ended.is_some_and(|why| why != Notice::Finished) {
                 effects.push(Effect::Notify(Notice::NoSound));
             }
             return;
@@ -716,36 +720,38 @@ impl Session {
             effects.push(Effect::StopRecording(recording.take));
             self.recording = Some(recording);
         } else {
-            let notice = match why {
-                Notice::Slept => why,
-                _ => Notice::NoSound,
-            };
-            effects.extend([Effect::Discard(recording.take), Effect::Notify(notice)]);
+            effects.push(Effect::Discard(recording.take));
+            match why {
+                // Nothing was said yet, so nothing is lost.
+                Notice::Finished => {}
+                Notice::Slept => effects.push(Effect::Notify(why)),
+                _ => effects.push(Effect::Notify(Notice::NoSound)),
+            }
         }
     }
 
-    /// Closes the microphone, and types nothing that was said before.
-    fn slept(&mut self, now: Millis, effects: &mut Vec<Effect>) {
+    /// Closes the microphone, and types nothing that was said before. It goes to the history.
+    fn finish(&mut self, why: Notice, now: Millis, effects: &mut Vec<Effect>) {
         match &mut self.recording {
             Some(recording) if recording.stopping => {
-                recording.ended.get_or_insert(Notice::Slept);
+                recording.ended.get_or_insert(why);
             }
-            Some(_) => self.end_recording(Notice::Slept, now, effects),
+            Some(_) => self.end_recording(why, now, effects),
             None => {}
         }
         if let Some(waiting) = &mut self.waiting {
-            waiting.ended.get_or_insert(Notice::Slept);
+            waiting.ended.get_or_insert(why);
         }
         let Some(work) = self.work.as_mut().filter(|work| !work.cancelled) else {
             return;
         };
         match &mut work.kind {
             Kind::Transcribing { ended, .. } => {
-                ended.get_or_insert(Notice::Slept);
+                ended.get_or_insert(why);
             }
             Kind::Typing { .. } => {
                 work.cancelled = true;
-                effects.extend([Effect::CancelTyping, Effect::Notify(Notice::Slept)]);
+                effects.extend([Effect::CancelTyping, Effect::Notify(why)]);
             }
         }
     }
