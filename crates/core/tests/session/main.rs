@@ -276,6 +276,45 @@ fn a_dictation_without_end_is_kept_but_not_typed() {
 }
 
 #[test]
+fn nothing_goes_on_after_the_computer_slept() {
+    let slept = Effect::Notify(Notice::Slept);
+    // While it records.
+    let mut test = Test::new();
+    test.does(Command::Start);
+    test.event(Event::Sound(1));
+    assert_eq!(test.event(Event::Slept), [Effect::StopRecording(1)]);
+    assert_eq!(test.event(Event::Slept), []);
+    test.event(Event::Recorded(1, ENOUGH));
+    assert_eq!(test.hears("one"), [Effect::Notify(Notice::Slept)]);
+
+    // While it transcribes, with another one that waits.
+    test.dictate(2);
+    test.after(1000, Command::Start);
+    test.event(Event::Sound(3));
+    test.after(1000, Command::Stop);
+    assert_eq!(test.event(Event::Slept), []);
+    test.event(Event::Recorded(3, ENOUGH));
+    assert_eq!(
+        test.hears("two"),
+        [Effect::Notify(Notice::Slept), Effect::Transcribe(3)]
+    );
+    assert_eq!(test.event(Event::Slept), []);
+    assert_eq!(test.hears("three"), [Effect::Notify(Notice::Slept)]);
+
+    // While it types.
+    test.dictate(4);
+    assert_eq!(test.hears("four"), [typed("four ")]);
+    assert_eq!(test.event(Event::Slept), [Effect::CancelTyping, slept]);
+    assert_eq!(test.event(Event::Typed(Err("hung up".into()))), []);
+    assert_eq!(test.texts(), ["four", "three", "two", "one"]);
+
+    // While nothing goes on.
+    assert_eq!(test.event(Event::Slept), []);
+    test.dictate(5);
+    assert_eq!(test.hears("five"), [typed("five ")]);
+}
+
+#[test]
 fn a_silent_microphone_is_reported_once() {
     let mut test = Test::new();
     test.does(Command::Start);

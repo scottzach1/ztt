@@ -161,6 +161,7 @@ fn random_events_keep_the_promises() {
                 _ if is_due => Event::Tick,
                 0..3 => command(Command::Start),
                 3 => command(Command::Stop),
+                4 if pick(8) == 0 => Event::Slept,
                 4 => command(Command::Toggle),
                 5 if pick(3) == 0 => command(Command::Cancel),
                 6 if pick(3) == 0 => {
@@ -179,11 +180,13 @@ fn random_events_keep_the_promises() {
                 asker = None;
             }
             let was_loaded = matches!(event, Event::Loaded(_));
+            let has_slept = matches!(event, Event::Slept);
             let effects = test.session.handle(event, test.now);
             world.check_replies(asker, was_loaded, &effects);
             if !world.carry_out(effects) {
                 continue 'daemon;
             }
+            assert!(!has_slept || world.unstopped.is_empty());
         }
         // Left alone, it closes the microphone after `max_seconds`.
         let latest = test.now + 10_000;

@@ -260,6 +260,7 @@ impl Session {
                 }
             }
             Event::Loaded(loaded) => self.loaded(loaded, now, &mut effects),
+            Event::Slept => self.slept(now, &mut effects),
             Event::Tick => self.tick(now, &mut effects),
         }
         self.transcribe_next(now, &mut effects);
@@ -676,21 +677,8 @@ impl Session {
         let is_over = |recording: &Recording| {
             !recording.stopping && now >= recording.since + self.patience(recording)
         };
-        if self.recording.as_ref().is_some_and(is_over)
-            && let Some(mut recording) = self.recording.take()
-        {
-            self.expect_held_key(now);
-            if recording.heard {
-                recording.stopping = true;
-                recording.ended = Some(Notice::TooLong);
-                effects.push(Effect::StopRecording(recording.take));
-                self.recording = Some(recording);
-            } else {
-                effects.extend([
-                    Effect::Discard(recording.take),
-                    Effect::Notify(Notice::NoSound),
-                ]);
-            }
+        if self.recording.as_ref().is_some_and(is_over) {
+            self.end_recording(Notice::TooLong, now, effects);
         }
         let Some(work) = self.work.as_mut() else {
             return;
@@ -713,6 +701,51 @@ impl Session {
                 effects.extend([Effect::CancelTyping, Effect::Notify(Notice::TypingFailed)]);
             }
             _ => {}
+        }
+    }
+
+    /// Without `stop`, so that it is not typed.
+    fn end_recording(&mut self, why: Notice, now: Millis, effects: &mut Vec<Effect>) {
+        let Some(mut recording) = self.recording.take() else {
+            return;
+        };
+        self.expect_held_key(now);
+        if recording.heard {
+            recording.stopping = true;
+            recording.ended = Some(why);
+            effects.push(Effect::StopRecording(recording.take));
+            self.recording = Some(recording);
+        } else {
+            effects.extend([
+                Effect::Discard(recording.take),
+                Effect::Notify(Notice::NoSound),
+            ]);
+        }
+    }
+
+    /// Closes the microphone, and types nothing that was said before.
+    fn slept(&mut self, now: Millis, effects: &mut Vec<Effect>) {
+        match &mut self.recording {
+            Some(recording) if recording.stopping => {
+                recording.ended.get_or_insert(Notice::Slept);
+            }
+            Some(_) => self.end_recording(Notice::Slept, now, effects),
+            None => {}
+        }
+        if let Some(waiting) = &mut self.waiting {
+            waiting.ended.get_or_insert(Notice::Slept);
+        }
+        let Some(work) = self.work.as_mut().filter(|work| !work.cancelled) else {
+            return;
+        };
+        match &mut work.kind {
+            Kind::Transcribing { ended, .. } => {
+                ended.get_or_insert(Notice::Slept);
+            }
+            Kind::Typing { .. } => {
+                work.cancelled = true;
+                effects.extend([Effect::CancelTyping, Effect::Notify(Notice::Slept)]);
+            }
         }
     }
 

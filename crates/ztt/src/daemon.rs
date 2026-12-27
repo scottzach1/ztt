@@ -6,6 +6,7 @@ use std::process::Child;
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags};
+use rustix::time::{ClockId, clock_gettime};
 use ztt_core::config::Config;
 use ztt_core::event::{Client, Effect, Event, Loaded, Millis, Recorded, Take, Transcript};
 use ztt_core::message::{Answer, Command, Reply, State, to_line};
@@ -20,6 +21,10 @@ use crate::socket::Socket;
 use crate::typist::Typist;
 use crate::wake::{Inbox, Outbox, channel, wait};
 use crate::{VERSION, files, programs};
+
+/// How long the main loop waits at most while something goes on, as its deadlines do not
+/// count the time that the computer sleeps.
+const LOOK_UP: Duration = Duration::from_secs(1);
 
 /// What the other threads tell the main loop.
 pub enum Message {
@@ -42,6 +47,7 @@ struct Daemon {
     loudness: Loudness,
     outbox: Outbox<Message>,
     since: Instant,
+    slept: Duration,
     recordings: HashMap<Take, Recording>,
     samples: HashMap<Take, Vec<f32>>,
     notifications: Vec<Child>,
@@ -75,6 +81,7 @@ pub fn run() -> Result<(), Failure> {
         loudness,
         outbox,
         since: Instant::now(),
+        slept: slept(),
         recordings: HashMap::new(),
         samples: HashMap::new(),
         notifications: Vec::new(),
@@ -95,6 +102,14 @@ fn refuse_debugging() -> Result<(), String> {
     }
 }
 
+/// How long the computer has slept since it started.
+fn slept() -> Duration {
+    let read = |clock| Duration::try_from(clock_gettime(clock)).unwrap_or_default();
+    // In this order, so that the time between the two does not count.
+    let awake = read(ClockId::Monotonic);
+    read(ClockId::Boottime).saturating_sub(awake)
+}
+
 impl Daemon {
     fn now(&self) -> Millis {
         self.since.elapsed().as_millis() as Millis
@@ -103,7 +118,10 @@ impl Daemon {
     /// Returns false once the compositor is gone.
     fn wait(&self, compositor: &UnixStream, inbox: &Inbox<Message>) -> Result<bool, String> {
         let session = self.session.deadline();
-        let session = session.map(|deadline| self.since + Duration::from_millis(deadline));
+        let session = session.map(|deadline| {
+            let deadline = self.since + Duration::from_millis(deadline);
+            deadline.min(Instant::now() + LOOK_UP)
+        });
         let is_notifying = !self.notifications.is_empty();
         let reap = is_notifying.then(|| Instant::now() + Duration::from_secs(1));
         let deadlines = session.into_iter().chain(self.socket.deadline());
@@ -122,6 +140,12 @@ impl Daemon {
     fn go_on(&mut self, inbox: &Inbox<Message>) {
         self.notifications
             .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
+        // Before anything else, as a text could be typed into the lock screen.
+        let slept = slept();
+        if slept > self.slept + Duration::from_secs(1) {
+            self.slept = slept;
+            self.handle(Event::Slept);
+        }
         for message in inbox.take() {
             match message {
                 Message::Config(client, config) => {

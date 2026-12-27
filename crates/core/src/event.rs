@@ -24,6 +24,8 @@ pub enum Event {
     Transcribed(Result<Transcript, String>),
     Typed(Result<(), String>),
     Loaded(Loaded),
+    /// The computer was suspended, and may show the lock screen now.
+    Slept,
     /// It is `deadline`, or later.
     Tick,
 }
@@ -91,6 +93,7 @@ pub enum Notice {
     Busy,
     NoModel,
     TooLong,
+    Slept,
     MicrophoneLost,
     TranscribingFailed,
     Incomplete,
@@ -106,6 +109,7 @@ impl Notice {
             Self::Busy => "Still working on the last two dictations.",
             Self::NoModel => "There is no model. Run `ztt status` to see why.",
             Self::TooLong => "The dictation was too long to be typed. It is in the history.",
+            Self::Slept => "The computer slept, so nothing is typed. See the history.",
             Self::MicrophoneLost => {
                 "The microphone stopped by itself. What it heard is in the history."
             }
