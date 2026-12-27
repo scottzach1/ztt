@@ -66,6 +66,8 @@ struct Buffers {
     scale: u32,
     /// The pixels of both, one after the other.
     file: File,
+    /// Of one of them.
+    bytes: u64,
     both: [Buffer; 2],
 }
 
@@ -153,9 +155,9 @@ impl Screen {
             return Ok(());
         };
         // Written and not mapped, which would need `unsafe`.
-        let pixels = pixels(scale);
-        let start = (index * pixels.len()) as u64;
-        buffers.file.write_all_at(&pixels, start).map_err(memfd)?;
+        let start = index as u64 * buffers.bytes;
+        let written = buffers.file.write_all_at(&pixels(scale), start);
+        written.map_err(memfd)?;
         let buffer = &mut buffers.both[index];
         buffer.is_busy = true;
         let surface = &window.surface;
@@ -237,6 +239,7 @@ impl Buffers {
             size,
             scale,
             file,
+            bytes: bytes as u64,
             both,
         })
     }

@@ -13,7 +13,11 @@ pub fn wait(fds: &mut [PollFd], until: Option<Instant>) -> io::Result<()> {
     let timeout = until.map(|it| it.saturating_duration_since(Instant::now()));
     let timeout = timeout.and_then(|it| Timespec::try_from(it).ok());
     match poll(fds, timeout.as_ref()) {
-        Ok(_) | Err(Errno::INTR) => Ok(()),
+        Ok(_) => Ok(()),
+        Err(Errno::INTR) => {
+            fds.iter_mut().for_each(PollFd::clear_revents);
+            Ok(())
+        }
         Err(error) => Err(error.into()),
     }
 }
@@ -53,7 +57,7 @@ pub fn channel<T>() -> Result<(Outbox<T>, Inbox<T>), String> {
 }
 
 impl<T> Outbox<T> {
-    /// Does nothing once the main loop is gone.
+    /// Does nothing once the other thread is gone.
     pub fn send(&self, message: T) {
         if self.messages.send(message).is_ok() {
             // It can only fail if it is already ringing.

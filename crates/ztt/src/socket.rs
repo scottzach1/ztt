@@ -9,7 +9,6 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use rustix::event::PollFlags;
-use rustix::fs::{FlockOperation, flock};
 use rustix::process::getuid;
 use ztt_core::event::Client;
 use ztt_core::message::{Command, from_line};
@@ -75,7 +74,7 @@ impl Socket {
         let mut options = OpenOptions::new();
         options.write(true).create(true).truncate(false).mode(0o600);
         let lock = options.open(path.with_extension("lock")).map_err(failed)?;
-        flock(&lock, FlockOperation::NonBlockingLockExclusive)
+        lock.try_lock()
             .map_err(|_| "the daemon is already running")?;
         // Left by a daemon that is gone, as its lock is free.
         if fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_socket()) {

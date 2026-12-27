@@ -106,8 +106,8 @@ drops them once they are transcribed or discarded.
 | Orb | `poll`: a new state, the compositor, and the next frame while it is shown |
 
 Threads get owned data and send events through a channel, and then write to an eventfd that
-the main loop polls. The only things shared are flags for cancelling, a new one for each
-transcription and each text, and for the orb the loudness and the samples of the recording
+the main loop polls. The only things shared are a token for each transcription and the socket
+of each text, to cancel them, and for the orb the loudness and the samples of the recording
 that goes on.
 
 ## Errors

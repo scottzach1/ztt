@@ -12,7 +12,7 @@ pub struct Test {
 }
 
 /// Without replies that say nothing and changes of the status.
-pub fn important(effects: Vec<Effect>) -> Vec<Effect> {
+fn important(effects: Vec<Effect>) -> Vec<Effect> {
     let is_boring = |effect: &Effect| {
         matches!(
             effect,

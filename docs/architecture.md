@@ -234,7 +234,7 @@ wide, so it needs a screen of that width.
 **Colours.** Each time that the orb opens, `busctl` asks the desktop portal whether the desktop
 is light or dark, and for its accent colour, which the bars and the edge get unless it is
 too close to the background. Nothing waits for the answer: until it is there, and if there is
-none after two seconds, the last one counts, or dark. With a `theme` in the config it asks
+none after two seconds, the last one counts, or dark. With `light` or `dark` as `theme` it asks
 nothing, so there is no accent of the desktop either. The
 config can set each colour, because many desktops have no accent, and the theme and the font.
 ztt never starts the portal, but only asks one that runs. When such a question started it

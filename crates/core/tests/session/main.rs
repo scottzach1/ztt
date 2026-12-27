@@ -98,12 +98,8 @@ fn two_taps_with_commands_in_the_wrong_order() {
     assert_eq!(test.after(100, Command::Stop), []);
     assert_eq!(test.after(2, Command::Start), []);
     // The one that ends it, first in the right order.
-    let mut other = Test::new();
-    std::mem::swap(&mut test, &mut other);
-    assert_eq!(
-        other.after(5000, Command::Start),
-        [Effect::StopRecording(1)]
-    );
+    assert_eq!(test.after(5000, Command::Start), [Effect::StopRecording(1)]);
+    let mut test = Test::new();
     test.does(Command::Start);
     test.after(80, Command::Stop);
     test.after(100, Command::Start);

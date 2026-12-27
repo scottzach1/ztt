@@ -57,7 +57,7 @@ pub fn ztt(folder: &Path, args: &[&str]) -> Command {
 }
 
 /// The same as in `engine.rs`.
-pub fn speech() -> Vec<u8> {
+fn speech() -> Vec<u8> {
     let samples = include_bytes!("../../src/speech.s16").chunks_exact(2);
     samples
         .flat_map(|it| (f32::from(i16::from_le_bytes([it[0], it[1]])) / 32768.0).to_le_bytes())
