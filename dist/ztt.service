@@ -26,7 +26,7 @@ RuntimeDirectory=ztt
 RuntimeDirectoryMode=0700
 CacheDirectory=ztt
 CacheDirectoryMode=0700
-Environment=__GL_SHADER_DISK_CACHE_PATH=%C/ztt
+Environment=__GL_SHADER_DISK_CACHE_PATH=%C/ztt MESA_SHADER_CACHE_DIR=%C/ztt
 UMask=0077
 
 NoNewPrivileges=yes
@@ -34,6 +34,8 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 ProtectClock=yes
 ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
 ProtectKernelModules=yes
 ProtectKernelTunables=yes
 RestrictNamespaces=yes
