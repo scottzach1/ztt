@@ -97,7 +97,7 @@ one() (
 
 	# Cancel it in the middle, and type it again. Then nothing is held down, such as shift.
 	ztt type
-	sleep 0.35
+	sleep 0.25
 	ztt cancel
 	until_true '[ "$(state)" = idle ]' || fail "it does not stop"
 	ztt type

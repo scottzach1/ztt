@@ -31,7 +31,7 @@ const NO_SOUND: Millis = 3_000;
 /// And as long as the recording. A CPU took 6 seconds for 105 of speech.
 const TRANSCRIBING: Millis = 30_000;
 const CANCELLING: Millis = 10_000;
-/// And `EACH_KEY`, which takes 3 when the compositor is not busy.
+/// And `EACH_KEY`, which takes 1 when the compositor is not busy.
 const TYPING: Millis = 10_000;
 const EACH_KEY: Millis = 50;
 /// Far more than it needs, as the shaders can be new and the disk slow.

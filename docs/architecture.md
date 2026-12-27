@@ -198,8 +198,8 @@ letter, and on XWayland it typed digits and pressed Backspace and Tab.
 
 **Waiting for the keymap.** Programs need a moment to take it over. Without a pause,
 Chrome on XWayland lost the first five characters. ztt sends modifiers, which makes the
-compositor pass on the keymap without a key press, waits 150 ms, and then types a key every
-2 ms, so 100 characters take 0.35 seconds.
+compositor pass on the keymap without a key press, waits 150 ms, and then types a key about
+every millisecond, so 100 characters take 0.26 seconds.
 
 **While super is held.** With `super + @d`, super is usually still down, and goes up during
 the pause or while typing. The virtual keyboard has its own modifiers, so the text
@@ -347,7 +347,7 @@ Checked on 2026-12-27 on the Ryzen 5900X and RTX 3080, with river 0.5.2.
 | Silence and noise give no text | Three seconds of each, all three models |
 | A vocabulary fixes 5 of 9 long words that were missed | The same clips, with the missing word as the only term |
 | The Rust crate builds with Vulkan in 98 s and gives the same text | A small program |
-| ztt types all 95 characters into Ghostty, and into Chrome on Wayland and XWayland, while super is still held | `dev/headless.sh`, twice |
+| ztt types all 95 characters into Ghostty, and into Chrome on Wayland and XWayland, while super is still held | `dev/headless.sh`, nine times under load |
 | Typing works in foot and in Chrome on Wayland and XWayland, also é on F13 | A prototype in C, in a headless river. Chrome twice for each case, foot once |
 | Super on another keyboard changes nothing, held or let go in the pause or while typing | The same, with a hotkey on one of the typed letters |
 | Sending modifiers is enough for the keymap, without pressing shift | The same |

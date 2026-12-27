@@ -31,7 +31,7 @@ xkb_symbols { include "pc+us+inet(evdev)" };
 };"#;
 /// Until every program has taken over the keymap. Chrome on XWayland is the slowest.
 const PAUSE: Duration = Duration::from_millis(150);
-const BETWEEN_KEYS: Duration = Duration::from_millis(2);
+const BETWEEN_KEYS: Duration = Duration::from_millis(1);
 /// The bit of shift in every keymap.
 const SHIFT: u32 = 1;
 
