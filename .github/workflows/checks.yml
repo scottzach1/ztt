@@ -2,6 +2,8 @@ name: checks
 
 on:
   pull_request:
+  push:
+    branches: [main]
   schedule:
     # Weekly, to catch newly published advisories.
     - cron: "17 18 * * 0"
@@ -14,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # One job, because GitHub rounds each job up to a whole minute.
+  # The tests are in a workflow of their own, for its badge.
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -27,4 +29,4 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - run: dev/check.sh
+      - run: dev/check.sh origin/main lint format rules dependencies scripts workflows leaks live_secrets commits

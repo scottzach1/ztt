@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs every check that CI runs, in parallel. Usage: dev/check.sh [BASE]
-# BASE is the commit or branch to compare commit messages with.
+# Runs every check that CI runs, in parallel. Usage: dev/check.sh [BASE [CHECK...]]
+# BASE is the commit or branch to compare commit messages with. Without a CHECK, all run.
 # The checks are called through the list below.
 # shellcheck disable=SC2329
 set -uo pipefail
@@ -14,16 +14,16 @@ rustc --version >/dev/null || exit 1
 logs=$(mktemp -d)
 trap 'rm -r "$logs"' EXIT
 
-code() {
+lint() { cargo clippy --quiet --all-targets --locked -- -D warnings; }
+tests() {
 	ZTT_TEST_MODEL=$(dev/model.sh) || return 1
 	export ZTT_TEST_MODEL
-	cargo clippy --quiet --all-targets --locked -- -D warnings &&
-		cargo test --quiet --locked
+	cargo test --quiet --locked
 }
 format() { cargo fmt --check; }
 rules() { ast-grep test --skip-snapshot-tests && ast-grep scan; }
 dependencies() { cargo-deny --locked --all-features check; }
-scripts() { shellcheck dev/*.sh dev/hooks/*; }
+scripts() { shellcheck dev/*.sh dev/demo/*.sh dev/hooks/*; }
 workflows() { actionlint && zizmor --offline --quiet .github; }
 leaks() { gitleaks git --no-banner --redact --verbose .; }
 # Asks the provider whether a suspected secret works, so it sends nothing
@@ -38,7 +38,11 @@ commits() {
 	done
 }
 
-checks=(code format rules dependencies scripts workflows leaks live_secrets commits)
+checks=("${@:2}")
+[ $# -gt 1 ] || checks=(lint tests format rules dependencies scripts workflows leaks live_secrets commits)
+for check in "${checks[@]}"; do
+	declare -F "$check" >/dev/null || { echo "there is no check $check" >&2; exit 2; }
+done
 pids=()
 for check in "${checks[@]}"; do
 	"$check" >"$logs/$check" 2>&1 &
