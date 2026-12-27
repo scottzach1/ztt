@@ -63,14 +63,14 @@ If ztt already runs without a model, `ztt reload` loads it.
 
    The `timeout` makes sure that the screen locks even if ztt hangs.
 
-Now hold the key, wait until the dot at the bottom of the screen is red, speak, and let go.
+Now hold the key, wait until the bars at the bottom of the screen are white, speak, and let go.
 A press of less than a third of a second alone does nothing. A recording ends by itself
 after two minutes, and then only goes to the history. `max_seconds` can make that up to ten.
 
 ## Using it
 
-- The pill at the bottom of the screen has a red dot while ztt listens. On a GPU it also
-  shows the last words that you said, which others can read if you share the screen.
+- The pill at the bottom of the screen has white bars that move while ztt listens. On a GPU,
+  the last words that you said appear above it, which others can read if you share the screen.
   `live_text = false` turns off the words, and `orb = false` the pill.
 - `ztt status` says what it is doing, and why if there is a problem.
 - `ztt history` prints your last 50 dictations. They are only in memory, and gone after a

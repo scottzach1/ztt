@@ -1,14 +1,14 @@
 //! Letters for the orb.
 
 use std::os::unix::ffi::OsStringExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ab_glyph::{Font as _, FontVec, ScaleFont as _, point};
 
 use crate::programs;
 
 /// Of the height of the line.
-const SIZE: f32 = 0.45;
+const SIZE: f32 = 0.5;
 /// Also of the height. Where the start of a long text disappears.
 const FADE: f32 = 1.0;
 
@@ -21,22 +21,29 @@ impl Font {
         #[allow(clippy::disallowed_methods, reason = "only the orb waits")]
         let output = child.wait_with_output();
         let path = output.map_err(|error| format!("fc-match: {error}"))?.stdout;
-        let path = PathBuf::from(std::ffi::OsString::from_vec(path));
+        Self::read(&PathBuf::from(std::ffi::OsString::from_vec(path)))
+    }
+
+    fn read(path: &Path) -> Result<Self, String> {
         let failed = |error: String| format!("{}: {error}", path.display());
-        let bytes = std::fs::read(&path).map_err(|error| failed(error.to_string()))?;
+        let bytes = std::fs::read(path).map_err(|error| failed(error.to_string()))?;
         let font = FontVec::try_from_vec(bytes).map_err(|error| failed(error.to_string()))?;
         Ok(Self(font))
     }
 
-    /// How much one line covers of each pixel. If it is too long, only its end is there.
-    pub fn write(&self, text: &str, width: u32, height: u32) -> Vec<u8> {
+    /// How much one line in the middle covers of each pixel, and between which columns it is. If
+    /// it is too long, only its end is there. `margin` stays free at both ends.
+    pub fn write(&self, text: &str, width: u32, height: u32, margin: u32) -> (Vec<u8>, (f32, f32)) {
         let line = height as f32;
         let units = self.0.units_per_em().unwrap_or(1000.0);
         // `ab_glyph` wants the height of the font instead of its size.
         let font = self
             .0
             .as_scaled(line * SIZE * self.0.height_unscaled() / units);
-        let baseline = (line + font.ascent() + font.descent()) / 2.0;
+        // Capitals have as much space above as below, whatever the font says about its height.
+        let capital = font.outline_glyph(font.scaled_glyph('H'));
+        let capital = capital.map_or(line * SIZE * 0.7, |it| it.px_bounds().height());
+        let baseline = ((line + capital) / 2.0).round();
         let mut end = 0.0;
         let mut last = None;
         let mut glyphs = Vec::new();
@@ -47,11 +54,18 @@ impl Font {
             end += font.h_advance(id);
             last = Some(id);
         }
-        let hidden = (end - width as f32).max(0.0);
+        let margin = margin as f32;
+        let is_long = end > width as f32 - 2.0 * margin;
+        let start = if is_long {
+            width as f32 - margin - end
+        } else {
+            (width as f32 - end) / 2.0
+        };
+        let ends = (start.max(margin), start + end);
         let mut pixels = vec![0; (width * height) as usize];
         // One more, for what reaches out of its place.
-        for (id, x) in glyphs.into_iter().filter(|it| it.1 > hidden - line) {
-            let glyph = id.with_scale_and_position(font.scale(), point(x - hidden, baseline));
+        for (id, x) in glyphs.into_iter().filter(|it| start + it.1 > -line) {
+            let glyph = id.with_scale_and_position(font.scale(), point(start + x, baseline));
             let Some(outline) = font.outline_glyph(glyph) else {
                 continue;
             };
@@ -61,8 +75,8 @@ impl Font {
                 if x < 0.0 || y < 0.0 || x >= width as f32 || y >= line {
                     return;
                 }
-                let fade = if hidden > 0.0 {
-                    (x / (line * FADE)).min(1.0)
+                let fade = if is_long {
+                    ((x - margin) / (line * FADE)).clamp(0.0, 1.0)
                 } else {
                     1.0
                 };
@@ -70,7 +84,7 @@ impl Font {
                 *pixel = (covered * fade * 255.0).max(f32::from(*pixel)) as u8;
             });
         }
-        pixels
+        (pixels, ends)
     }
 }
 
@@ -80,13 +94,19 @@ mod tests {
 
     #[test]
     fn writes_whatever_the_model_says() {
-        // CI may have none.
-        let Ok(font) = Font::find() else { return };
+        // Arch and Ubuntu. Others may have none. Not `find`, because a program that starts
+        // holds the locks of the other tests for a moment.
+        let places = ["TTF", "truetype/dejavu"].map(|it| format!("/usr/share/fonts/{it}"));
+        let mut paths = places.iter().map(|it| Path::new(it).join("DejaVuSans.ttf"));
+        let Some(path) = paths.find(|it| it.exists()) else {
+            return;
+        };
+        let font = Font::read(&path).unwrap();
         let long = "word ".repeat(10_000);
         let odd = "\u{202e}\u{5d0}\u{1f600}e\u{301}\0\u{10ffff}\u{4e00}";
         for (width, height) in [(1, 1), (3, 500), (488, 36), (1952, 144)] {
             for text in ["", "a", odd, &long] {
-                let pixels = font.write(text, width, height);
+                let (pixels, _) = font.write(text, width, height, 14);
                 assert_eq!(pixels.len(), (width * height) as usize);
             }
         }
@@ -97,9 +117,12 @@ mod tests {
                 .map(|it| u32::from(*it))
                 .sum()
         };
-        let long = font.write(&"m".repeat(200), 488, 36);
-        assert!(light(&long, 0..10) < light(&long, 470..480) / 2);
-        let short = font.write("m", 488, 36);
-        assert!(light(&short, 0..20) > 0 && light(&short, 40..488) == 0);
+        let (long, ends) = font.write(&"m".repeat(200), 488, 36, 14);
+        assert_eq!(ends, (14.0, 474.0));
+        assert!(light(&long, 0..30) < light(&long, 440..470) / 2);
+        let (short, (start, end)) = font.write("m", 488, 36, 14);
+        assert!(start > 230.0 && end < 258.0 && start + end == 488.0);
+        assert!(light(&short, 230..258) > 0);
+        assert!(light(&short, 0..230) + light(&short, 258..488) == 0);
     }
 }

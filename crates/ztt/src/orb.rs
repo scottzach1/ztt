@@ -25,7 +25,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     self, Anchor, ZwlrLayerSurfaceV1,
 };
 use ztt_core::message::State;
-use ztt_core::orb::{HEIGHT, Levels, TEXT, draw, is_shown, width};
+use ztt_core::orb::{CAPTION, Caption, Levels, PADDING, draw, is_shown, size};
 
 use crate::files;
 use crate::font::Font;
@@ -99,14 +99,14 @@ struct Buffer {
     is_busy: bool,
 }
 
-/// With a file for the pixels, and the width and scale that it was made for.
-type Buffers = ((u32, u32), std::fs::File, [Buffer; 2]);
+/// With a file for the pixels, and the size and scale that it was made for.
+type Buffers = (((u32, u32), u32), std::fs::File, [Buffer; 2]);
 
 struct Window {
     surface: WlSurface,
     layer: ZwlrLayerSurfaceV1,
     /// Without the scale.
-    width: u32,
+    size: (u32, u32),
     buffers: Option<Buffers>,
     is_configured: bool,
 }
@@ -160,14 +160,14 @@ fn run(inbox: &Inbox<Order>, loudness: &Loudness) -> Result<(), String> {
             next = now + FRAME;
             // Not more often either, as it closes at once if there is no monitor.
             if screen.window.is_none() {
-                screen.open(&globals, &handle, text.width());
+                screen.open(&globals, &handle, text.size());
             }
             if is_listening {
                 levels.add(loudness.get());
             }
             let time = since.elapsed().as_secs_f32();
-            screen.draw(&globals, &handle, text.width(), |scale| {
-                draw(state, &levels, time, scale, text.letters(scale))
+            screen.draw(&globals, &handle, text.size(), |scale| {
+                draw(state, &levels, time, scale, text.caption(scale))
             })?;
         }
         let timeout = is_shown.then(|| next.saturating_duration_since(Instant::now()));
@@ -181,7 +181,7 @@ struct Text {
     /// Looked for once there is something to write. None inside if there is none.
     font: Option<Option<Font>>,
     /// Of `text`, for this scale.
-    letters: Option<(u32, Vec<u8>)>,
+    caption: Option<(u32, Caption)>,
 }
 
 impl Text {
@@ -195,7 +195,7 @@ impl Text {
         }
         if text != self.text {
             self.text = text;
-            self.letters = None;
+            self.caption = None;
         }
     }
 
@@ -204,17 +204,18 @@ impl Text {
         font.filter(|_| !self.text.is_empty())
     }
 
-    fn width(&self) -> u32 {
-        width(self.font().is_some())
+    fn size(&self) -> (u32, u32) {
+        size(self.font().is_some())
     }
 
-    fn letters(&mut self, scale: u32) -> Option<&[u8]> {
+    fn caption(&mut self, scale: u32) -> Option<&Caption> {
         let font = self.font()?;
-        if self.letters.as_ref().is_none_or(|it| it.0 != scale) {
-            let letters = font.write(&self.text, TEXT * scale, HEIGHT * scale);
-            self.letters = Some((scale, letters));
+        if self.caption.as_ref().is_none_or(|it| it.0 != scale) {
+            let [width, height, margin] = [CAPTION.0, CAPTION.1, PADDING].map(|it| it * scale);
+            let (letters, ends) = font.write(&self.text, width, height, margin);
+            self.caption = Some((scale, Caption::new(&letters, ends, scale)));
         }
-        self.letters.as_ref().map(|it| it.1.as_slice())
+        self.caption.as_ref().map(|it| &it.1)
     }
 }
 
@@ -258,7 +259,7 @@ fn wait(
 }
 
 impl Screen {
-    fn open(&mut self, globals: &Globals, handle: &QueueHandle<Self>, width: u32) {
+    fn open(&mut self, globals: &Globals, handle: &QueueHandle<Self>, size: (u32, u32)) {
         let surface = globals.compositor.create_surface(handle, ());
         // Clicks go to what is below.
         let nothing = globals.compositor.create_region(handle, ());
@@ -268,14 +269,14 @@ impl Screen {
         let namespace = "ztt".to_owned();
         let shell = &globals.shell;
         let layer = shell.get_layer_surface(&surface, None, Layer::Overlay, namespace, handle, ());
-        layer.set_size(width, HEIGHT);
+        layer.set_size(size.0, size.1);
         layer.set_anchor(Anchor::Bottom);
         layer.set_margin(0, 0, FROM_THE_BOTTOM, 0);
         surface.commit();
         self.window = Some(Window {
             surface,
             layer,
-            width,
+            size,
             buffers: None,
             is_configured: false,
         });
@@ -295,27 +296,28 @@ impl Screen {
         &mut self,
         globals: &Globals,
         handle: &QueueHandle<Self>,
-        width: u32,
+        size: (u32, u32),
         pixels: impl FnOnce(u32) -> Vec<u8>,
     ) -> Result<(), String> {
         let scale = self.scale.unwrap_or(1);
         let Some(window) = self.window.as_mut().filter(|it| it.is_configured) else {
             return Ok(());
         };
-        if window.width != width {
-            window.width = width;
-            window.layer.set_size(width, HEIGHT);
+        // It grows upwards, as it is anchored at the bottom.
+        if window.size != size {
+            window.size = size;
+            window.layer.set_size(size.0, size.1);
         }
-        let size = width * HEIGHT * scale * scale * 4;
+        let bytes = size.0 * size.1 * scale * scale * 4;
         if window
             .buffers
             .as_ref()
-            .is_none_or(|it| it.0 != (width, scale))
+            .is_none_or(|it| it.0 != (size, scale))
         {
             for buffer in window.buffers.take().into_iter().flat_map(|it| it.2) {
                 buffer.proxy.destroy();
             }
-            window.buffers = Some(buffers(&globals.shm, handle, (width, scale), size)?);
+            window.buffers = Some(buffers(&globals.shm, handle, (size, scale), bytes)?);
         }
         let Some((_, file, buffers)) = &mut window.buffers else {
             return Ok(());
@@ -325,7 +327,7 @@ impl Screen {
             return Ok(());
         };
         // Written and not mapped, which would need `unsafe`.
-        file.write_all_at(&pixels(scale), index as u64 * u64::from(size))
+        file.write_all_at(&pixels(scale), index as u64 * u64::from(bytes))
             .map_err(|error| format!("memfd: {error}"))?;
         buffers[index].is_busy = true;
         let surface = &window.surface;
@@ -341,17 +343,17 @@ impl Screen {
 fn buffers(
     shm: &WlShm,
     handle: &QueueHandle<Screen>,
-    (width, scale): (u32, u32),
-    size: u32,
+    (size, scale): ((u32, u32), u32),
+    bytes: u32,
 ) -> Result<Buffers, String> {
     let failed = |error: std::io::Error| format!("memfd: {error}");
     let file = memfd_create("ztt-orb", MemfdFlags::CLOEXEC).map_err(|it| failed(it.into()))?;
     let file = std::fs::File::from(file);
-    file.set_len(u64::from(size) * 2).map_err(failed)?;
-    let pool = shm.create_pool(file.as_fd(), size as i32 * 2, handle, ());
-    let made_for = (width, scale);
-    let (width, height) = ((width * scale) as i32, (HEIGHT * scale) as i32);
-    let buffers = [0, size as i32].map(|start| Buffer {
+    file.set_len(u64::from(bytes) * 2).map_err(failed)?;
+    let pool = shm.create_pool(file.as_fd(), bytes as i32 * 2, handle, ());
+    let made_for = (size, scale);
+    let (width, height) = ((size.0 * scale) as i32, (size.1 * scale) as i32);
+    let buffers = [0, bytes as i32].map(|start| Buffer {
         proxy: pool.create_buffer(
             start,
             width,

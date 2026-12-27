@@ -127,14 +127,13 @@ one() (
 	"$hold" ctrl+space 80 2
 	sleep 1
 	[ "$(state)" = listening ] || fail "two taps do not record: $(state)"
-	# It gets wider for text, which moves the dot to the left.
-	place=591
-	[ "${DEVICE:-cpu}" = cpu ] || place=337
-	until_true 'is_red $place' || fail "the orb is not red"
+	until_true has_bars || fail "the orb has no white bars"
+	[ "${DEVICE:-cpu}" = cpu ] || until_true has_caption || fail "there is no text above it"
 	"$hold" ctrl+space 80 1
-	until_true '[ "$(content)" = "${typed%|}$expected|" ]' || fail "after two taps: $(content)"
+	until_true '[ "$(content)" = "${typed%|}$expected|" ]' || fail "after two taps: $(state), $(ztt history | wc -l) in the history, $(content)"
 	until_true '[ "$(state)" = idle ]' && sleep 0.2
-	! is_red $place || fail "the orb is still there"
+	! has_bars || fail "the orb is still there"
+	! has_caption || fail "the text is still there"
 
 	[ ! -s "$dir/fired" ] || fail "hotkeys: $(tr '\n' ' ' <"$dir/fired")"
 	# If they could not fire at all, that would mean nothing.
@@ -155,11 +154,19 @@ fail() {
 	echo "FAIL  $window: $1"
 	exit 1
 }
-# The dot of the orb, on a screen of 1280 x 720.
-is_red() {
-	read -r red green _ < <(grim -g "$1,678 1x1" -t ppm - | tail -c 3 | od -An -tu1)
-	[ "$red" -gt 120 ] && [ "$green" -lt 100 ]
+# These are for a screen of 1280 x 720. The darkest and brightest green in a part of it.
+greens() {
+	grim -g "$1" -t ppm - | tail -n +4 | od -An -v -tu1 -w3 |
+		awk 'NR == 1 { low = $2 } { if ($2 < low) low = $2; if ($2 > high) high = $2 } END { print low, high }'
 }
+# White next to dark, which neither an empty window nor a dim pill has.
+has_both() {
+	read -r low high < <(greens "$1")
+	[ -n "$low" ] || fail "grim does not work"
+	[ "$low" -lt 90 ] && [ "$high" -gt 200 ]
+}
+has_bars() { has_both "600,672 80x12"; }
+has_caption() { has_both "560,628 160x32"; }
 state() { ztt status 2>/dev/null | jq -r .state; }
 
 open_ghostty() {

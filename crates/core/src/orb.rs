@@ -1,12 +1,15 @@
-//! What the orb looks like: a dark pill with bars that move with the voice.
+//! What the orb looks like: a dark pill with bars that move with the voice, and above it what was
+//! said so far.
 
 use crate::message::State;
 
-pub const WIDTH: u32 = 132;
+pub const WIDTH: u32 = 110;
 pub const HEIGHT: u32 = 36;
-/// With text, and how much of that is for the text.
-pub const WIDE: u32 = 640;
-pub const TEXT: u32 = WIDE - WIDTH - 20;
+/// The width and height of the line of text above the pill.
+pub const CAPTION: (u32, u32) = (680, 32);
+/// What stays free between the text and each end of its box.
+pub const PADDING: u32 = 14;
+const GAP: u32 = 8;
 const BARS: usize = 13;
 /// Between the middles of two bars.
 const STEP: f32 = 7.0;
@@ -17,7 +20,6 @@ type Colour = [f32; 3];
 const BACKGROUND: Colour = [0.07, 0.07, 0.09];
 const EDGE: Colour = [0.32, 0.32, 0.38];
 const WHITE: Colour = [0.96, 0.96, 0.98];
-const RED: Colour = [1.0, 0.27, 0.27];
 
 /// The last levels of the voice, from 0 to 1. The newest is in the middle.
 #[derive(Clone, Copy, Debug, Default)]
@@ -40,86 +42,124 @@ pub fn is_shown(state: State) -> bool {
     matches!(state, State::Opening | State::Listening | State::Working)
 }
 
-pub fn width(has_text: bool) -> u32 {
-    if has_text { WIDE } else { WIDTH }
+/// What was said so far, in a box of its own, ready to be shown.
+pub struct Caption(Vec<u8>);
+
+impl Caption {
+    /// `letters` says how much they cover of each pixel in `CAPTION`, and `ends` between which
+    /// columns they are.
+    pub fn new(letters: &[u8], ends: (f32, f32), scale: u32) -> Self {
+        let columns = (CAPTION.0 * scale) as usize;
+        let radius = CAPTION.1 as f32 / 2.0;
+        // The box ends with half circles around these.
+        let inset = radius - PADDING as f32;
+        let (start, end) = (ends.0 / scale as f32 + inset, ends.1 / scale as f32 - inset);
+        // A single narrow letter gets a circle.
+        let ends = [
+            start.min(f32::midpoint(start, end)),
+            end.max(f32::midpoint(start, end)),
+        ];
+        let pixel = |(index, letter): (usize, &u8)| {
+            let x = ((index % columns) as f32 + 0.5) / scale as f32;
+            let y = ((index / columns) as f32 + 0.5) / scale as f32;
+            let distance = capsule(x, y - radius, ends, radius);
+            let letter = f32::from(*letter) / 255.0;
+            let dark = (0.5 - distance * scale as f32).clamp(0.0, 1.0) * 0.85 * (1.0 - letter);
+            let [red, green, blue] = [0, 1, 2].map(|it| WHITE[it] * letter + BACKGROUND[it] * dark);
+            [blue, green, red, letter + dark].map(|it| (it * 255.0).round() as u8)
+        };
+        Self(letters.iter().enumerate().flat_map(pixel).collect())
+    }
 }
 
-/// The pixels, in the format `Argb8888` of Wayland. `time` is in seconds. `text` says how
-/// much the letters cover of each pixel, `TEXT` wide and `HEIGHT` high.
-pub fn draw(state: State, levels: &Levels, time: f32, scale: u32, text: Option<&[u8]>) -> Vec<u8> {
-    let columns = width(text.is_some()) * scale;
-    let mut pixels = Vec::with_capacity((columns * HEIGHT * scale * 4) as usize);
-    let (width, height) = ((columns / scale) as f32, HEIGHT as f32);
-    let bars = bars(state, levels, time);
-    let is_open = state == State::Listening;
-    let dot = if is_open {
-        // It breathes, so that it is seen when nobody speaks.
-        0.8 + 0.2 * (time * 4.0).cos()
+/// The width and height, without the scale. The pill stays in the middle of the last rows.
+pub fn size(has_caption: bool) -> (u32, u32) {
+    if has_caption {
+        (CAPTION.0, CAPTION.1 + GAP + HEIGHT)
     } else {
-        0.0
-    };
+        (WIDTH, HEIGHT)
+    }
+}
+
+/// The pixels, in the format `Argb8888` of Wayland. `time` is in seconds.
+pub fn draw(
+    state: State,
+    levels: &Levels,
+    time: f32,
+    scale: u32,
+    caption: Option<&Caption>,
+) -> Vec<u8> {
+    let (width, height) = size(caption.is_some());
+    let (columns, rows) = (width * scale, height * scale);
+    let mut pixels = Vec::with_capacity((columns * rows * 4) as usize);
+    if let Some(caption) = caption {
+        pixels.extend(&caption.0);
+        pixels.resize((columns * (height - HEIGHT) * scale * 4) as usize, 0);
+    }
+    let bars = bars(state, levels, time);
+    let left = (width - WIDTH) / 2 * scale;
     for row in 0..HEIGHT * scale {
         for column in 0..columns {
-            let x = (column as f32 + 0.5) / scale as f32;
-            let y = (row as f32 + 0.5) / scale as f32;
-            let cover = |distance: f32| (0.5 - distance * scale as f32).clamp(0.0, 1.0);
-            let pill = |inset: f32| {
-                let radius = height / 2.0 - inset;
-                capsule(x, y, [height / 2.0, width - height / 2.0], radius)
-            };
-            let mut colour = mix(EDGE, BACKGROUND, cover(pill(1.5)));
-            let distance = (x - 17.0).hypot(y - height / 2.0) - 4.0;
-            colour = mix(colour, RED, cover(distance) * dot);
-            // Only text is further to the right.
-            let bars = if column < WIDTH * scale {
-                &bars[..]
-            } else {
-                &[]
-            };
-            for (middle, length, strength) in bars {
-                let half = (length - BAR) / 2.0;
-                let ends = [height / 2.0 - half, height / 2.0 + half];
-                let distance = capsule(y, x - middle + height / 2.0, ends, BAR / 2.0);
-                colour = mix(colour, WHITE, cover(distance) * strength);
-            }
-            if let (Some(text), Some(x)) = (text, column.checked_sub(WIDTH * scale))
-                && x < TEXT * scale
-            {
-                let covered = text.get((row * TEXT * scale + x) as usize);
-                colour = mix(colour, WHITE, f32::from(*covered.unwrap_or(&0)) / 255.0);
-            }
-            let alpha = cover(pill(0.5)) * 0.94;
-            let byte = |value: f32| (value * alpha * 255.0).round() as u8;
-            let [red, green, blue] = colour.map(byte);
-            pixels.extend([blue, green, red, (alpha * 255.0).round() as u8]);
+            pixels.extend(match column.checked_sub(left) {
+                Some(column) if column < WIDTH * scale => pill(column, row, scale, &bars),
+                _ => [0; 4],
+            });
         }
     }
     pixels
 }
 
-/// The middle, length and strength of each bar.
-fn bars(state: State, levels: &Levels, time: f32) -> [(f32, f32, f32); BARS] {
+fn pill(column: u32, row: u32, scale: u32, bars: &[Bar]) -> [u8; 4] {
+    let (width, height) = (WIDTH as f32, HEIGHT as f32);
+    let x = (column as f32 + 0.5) / scale as f32;
+    let y = (row as f32 + 0.5) / scale as f32;
+    let cover = |distance: f32| (0.5 - distance * scale as f32).clamp(0.0, 1.0);
+    let inside = |inset: f32| {
+        let radius = height / 2.0 - inset;
+        let ends = [height / 2.0, width - height / 2.0];
+        cover(capsule(x, y - height / 2.0, ends, radius))
+    };
+    let mut colour = mix(EDGE, BACKGROUND, inside(1.5));
+    for (middle, length, strength) in bars {
+        let half = (length - BAR) / 2.0;
+        let ends = [height / 2.0 - half, height / 2.0 + half];
+        let distance = capsule(y, x - middle, ends, BAR / 2.0);
+        colour = mix(colour, WHITE, cover(distance) * strength);
+    }
+    let alpha = inside(0.5) * 0.94;
+    let byte = |value: f32| (value * alpha * 255.0).round() as u8;
+    let [red, green, blue] = colour.map(byte);
+    [blue, green, red, (alpha * 255.0).round() as u8]
+}
+
+/// The middle, length and strength.
+type Bar = (f32, f32, f32);
+
+fn bars(state: State, levels: &Levels, time: f32) -> [Bar; BARS] {
     std::array::from_fn(|index| {
         let from_middle = index.abs_diff(BARS / 2);
-        let middle = 74.0 + (index as f32 - (BARS / 2) as f32) * STEP;
+        let middle = WIDTH as f32 / 2.0 + (index as f32 - (BARS / 2) as f32) * STEP;
         let wave = 0.5 + 0.5 * (time * 6.0 - index as f32 * 0.6).sin();
         match state {
             State::Listening => {
                 let shape = 1.0 - from_middle as f32 * 0.09;
-                let level = levels.0[from_middle] * shape;
+                // It never stands still, so that it is seen when nobody speaks. It breathes from
+                // the middle, unlike what comes afterwards.
+                let breath = 0.5 + 0.5 * (time * 4.0 - from_middle as f32 * 0.5).sin();
+                let level = (levels.0[from_middle] * shape).max(breath * shape * 0.2);
                 (middle, BAR + level * (LONGEST - BAR), 1.0)
             }
-            State::Working => (middle, BAR + wave * 4.0, 0.35 + 0.65 * wave),
+            // Dots with a light that runs over them.
+            State::Working => (middle, BAR, 0.15 + 0.4 * wave),
             _ => (middle, BAR, 0.3),
         }
     })
 }
 
-/// How far a point is from a line between two places on the x axis with round ends, in
-/// the middle of the height.
+/// How far a point is from a line between two places on the x axis with round ends.
 fn capsule(x: f32, y: f32, ends: [f32; 2], radius: f32) -> f32 {
     let nearest = x.clamp(ends[0], ends[1]);
-    (x - nearest).hypot(y - HEIGHT as f32 / 2.0) - radius
+    (x - nearest).hypot(y) - radius
 }
 
 fn mix(from: Colour, to: Colour, share: f32) -> Colour {
@@ -160,23 +200,52 @@ mod tests {
     }
 
     #[test]
-    fn is_wider_with_text() {
-        for scale in 1..=2 {
-            let mut text = vec![0; (TEXT * HEIGHT * scale * scale) as usize];
-            // The last column in the middle row.
-            let middle = HEIGHT * scale / 2;
-            text[((middle + 1) * TEXT * scale - 1) as usize] = 255;
-            let pixels = draw(
-                State::Listening,
-                &Levels::default(),
-                0.0,
-                scale,
-                Some(&text),
+    fn the_caption_is_above_the_pill() {
+        for scale in 1..=3 {
+            let (width, height) = (CAPTION.0 * scale, CAPTION.1 * scale);
+            let mut letters = vec![0; (width * height) as usize];
+            let (start, end) = (300 * scale, 380 * scale);
+            let middle = height / 2 * width;
+            letters[(middle + start) as usize] = 255;
+            let caption = Caption::new(&letters, (start as f32, end as f32), scale);
+            let draw = |caption| draw(State::Opening, &Levels::default(), 0.0, scale, caption);
+            let pixels = draw(Some(&caption));
+            let (_, whole) = size(true);
+            assert_eq!(pixels.len() as u32, width * whole * scale * 4);
+            let at = |index: u32| &pixels[index as usize * 4..][..4];
+            assert_eq!(at(middle + start), [250, 245, 245, 255]);
+            // The box has the same padding at both ends.
+            let padding = PADDING * scale;
+            for (inside, outside) in [
+                (start - padding, start - padding - 1),
+                (end + padding - 1, end + padding),
+            ] {
+                assert!(at(middle + inside)[3] > 100, "{scale}");
+                assert!(at(middle + outside)[3] < 20, "{scale}");
+            }
+            assert!(
+                pixels
+                    .chunks(4)
+                    .all(|it| it[..3].iter().all(|c| *c <= it[3]))
             );
-            assert_eq!(pixels.len() as u32, WIDE * HEIGHT * scale * scale * 4);
-            let green = |x| pixels[((middle * WIDE * scale + x) * 4 + 1) as usize];
-            let last = (WIDTH + TEXT) * scale - 1;
-            assert!(green(last) > 200 && green(last - 1) < 50 && green(last + 1) < 50);
+            // The pill is the same as without.
+            let first = (whole - HEIGHT) * scale * width + (width - WIDTH * scale) / 2;
+            let row = (WIDTH * scale * 4) as usize;
+            for (index, line) in draw(None).chunks(row).enumerate() {
+                let start = (first as usize + index * width as usize) * 4;
+                assert_eq!(&pixels[start..][..row], line);
+            }
+        }
+    }
+
+    #[test]
+    fn the_shortest_caption_is_a_circle() {
+        let letters = vec![0; (CAPTION.0 * CAPTION.1) as usize];
+        for ends in [(340.0, 340.0), (339.0, 341.0)] {
+            let Caption(pixels) = Caption::new(&letters, ends, 1);
+            let row = pixels.chunks(CAPTION.0 as usize * 4).nth(16).unwrap();
+            let covered = row.chunks(4).filter(|it| it[3] > 100).count() as u32;
+            assert_eq!(covered, CAPTION.1);
         }
     }
 
@@ -188,13 +257,20 @@ mod tests {
     }
 
     #[test]
-    fn is_red_only_while_the_microphone_hears() {
-        let is_red = |state| {
-            let pixels = draw(state, &Levels::default(), 0.0, 1, None);
-            let middle = pixel(&pixels, 17, HEIGHT / 2, 1);
-            middle[2] > 200 && middle[1] < 100
+    fn is_only_bright_while_the_microphone_hears() {
+        let is_bright = |state| {
+            (0..20).all(|it| {
+                let pixels = draw(state, &Levels::default(), it as f32 / 10.0, 1, None);
+                pixel(&pixels, WIDTH / 2, HEIGHT / 2, 1)[1] > 200
+            })
         };
-        assert!(is_red(State::Listening));
-        assert!(!is_red(State::Opening) && !is_red(State::Working));
+        assert!(is_bright(State::Listening));
+        assert!(!is_bright(State::Opening) && !is_bright(State::Working));
+    }
+
+    #[test]
+    fn moves_in_silence() {
+        let at = |time| draw(State::Listening, &Levels::default(), time, 1, None);
+        assert_ne!(at(0.0), at(0.3));
     }
 }
