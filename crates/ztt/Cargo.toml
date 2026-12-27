@@ -1,6 +1,6 @@
 [package]
 name = "ztt"
-description = "Dictation for Wayland that stays on your computer"
+description = "Local Wayland dictation tool that types at your cursor"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
