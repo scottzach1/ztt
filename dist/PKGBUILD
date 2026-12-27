@@ -1,0 +1,64 @@
+# Maintainer: Zac Scott <me@zaci.dev>
+# Builds the released version of ztt with `makepkg -si`.
+
+pkgname=ztt
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Local Wayland dictation tool that types at your cursor"
+arch=(x86_64)
+url="https://github.com/scottzach1/ztt"
+# ztt itself, the speech it has built in, and the libraries in it. See /usr/share/licenses/ztt.
+license=(Apache-2.0 BSD-2-Clause CC-BY-4.0 MIT)
+depends=(curl fontconfig glibc libgcc libpulse libstdc++ systemd vulkan-icd-loader)
+makedepends=(cmake git rust shaderc spirv-headers vulkan-headers)
+optdepends=(
+	"vulkan-driver: run on the GPU, which also shows live text"
+	"libnotify: show errors as notifications"
+	"fuzzel: the menu of ztt pick, or any other that works like dmenu"
+	"wl-clipboard: ztt copy, and copying from the menu"
+)
+# The engine does not link with makepkg's link-time optimisation.
+options=(!lto !debug)
+# The workflow sets this to test what is not released yet.
+source=("$pkgname::${ZTT_SOURCE:-git+$url.git#tag=v$pkgver}")
+sha256sums=(SKIP)
+
+_features=vulkan,modules
+export RUSTUP_TOOLCHAIN=stable
+
+prepare() {
+	cd "$pkgname"
+	cargo fetch --locked --target x86_64-unknown-linux-gnu
+}
+
+build() {
+	cd "$pkgname"
+	# Where package() puts the libraries of the engine.
+	export RUSTFLAGS="${RUSTFLAGS-} -C link-arg=-Wl,-rpath,/usr/lib/ztt"
+	cargo build --release --frozen --package ztt --features "$_features" --target-dir target
+}
+
+package() {
+	cd "$pkgname"
+	install -Dm755 target/release/ztt "$pkgdir/usr/bin/ztt"
+	install -d "$pkgdir/usr/lib/ztt"
+	# Cargo names the folder in between in different ways.
+	find target/release/build -path '*/transcribe-cpp-sys*/out/lib/lib*.so*' \
+		-exec cp --no-dereference -t "$pkgdir/usr/lib/ztt" {} +
+	[ -e "$pkgdir/usr/lib/ztt/libtranscribe.so" ]
+	sed 's|%h/.local/bin/ztt|/usr/bin/ztt|' dist/ztt.service |
+		install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/ztt.service"
+
+	local licenses="$pkgdir/usr/share/licenses/ztt" crate name version file
+	install -Dm644 -t "$licenses" LICENSE NOTICE
+	# Of everything that is linked into the program.
+	cargo tree --frozen --package ztt --features "$_features" --edges normal --prefix none \
+		--format '{p}' | sort -u | while read -r name version _; do
+		crate=$(find "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/ -maxdepth 1 \
+			-name "$name-${version#v}" -print -quit)
+		[ -n "$crate" ] || continue # Our own.
+		for file in "$crate"/{LICEN[CS]E,COPYING,COPYRIGHT,THIRD-PARTY}*; do
+			[ ! -f "$file" ] || install -Dm644 -t "$licenses/$name" "$file"
+		done
+	done
+}

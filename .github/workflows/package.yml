@@ -1,0 +1,102 @@
+name: package
+
+# Builds the package for Arch, and tries it on a system without the tools that built it.
+# For a release, or a tag that is given by hand, it also adds the package to the release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to add the package to, for example v0.1.0
+        required: true
+        type: string
+  pull_request:
+    paths: [dist/**, dev/try-installed.py, .github/workflows/package.yml, Cargo.lock, crates/ztt/Cargo.toml]
+
+permissions: {}
+
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
+concurrency:
+  group: package-${{ github.ref }}-${{ inputs.tag }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # The newest one, as a package has to match the libraries that Arch has today.
+    container: archlinux:base-devel # zizmor: ignore[unpinned-images]
+    permissions:
+      contents: read
+    steps:
+      - run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.event.pull_request.head.sha || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build it as an ordinary user, as makepkg demands
+        run: |
+          useradd --create-home builder
+          echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' >/etc/sudoers.d/builder
+          chown -R builder: .
+          commit=$(sudo -u builder git rev-parse HEAD)
+          export ZTT_SOURCE="git+file://$PWD#commit=$commit"
+          cd dist
+          sudo --preserve-env=ZTT_SOURCE -u builder makepkg --syncdeps --noconfirm
+          mv ztt-*-x86_64.pkg.tar.zst ../ztt-x86_64.pkg.tar.zst
+      - name: Compare the version with the tag
+        if: env.TAG != ''
+        run: test "$(pacman -Qp ztt-x86_64.pkg.tar.zst)" = "ztt ${TAG#v}-1"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ztt-x86_64.pkg.tar.zst
+          if-no-files-found: error
+
+  try:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container: archlinux:base # zizmor: ignore[unpinned-images]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+      - name: Install it
+        run: |
+          pacman -Syu --noconfirm
+          pacman -U --noconfirm ztt-x86_64.pkg.tar.zst
+      - name: Look at what is installed
+        run: |
+          test "$(pacman -Q ztt | cut -d' ' -f2)" = "$(ztt --version)-1"
+          if ldd /usr/bin/ztt /usr/lib/ztt/*.so | grep 'not found'; then exit 1; fi
+          XDG_RUNTIME_DIR=/tmp systemd-analyze --user verify /usr/lib/systemd/user/ztt.service
+      # Only now, as the package has to bring all that ztt needs.
+      - run: pacman -S --noconfirm --needed git python
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.event.pull_request.head.sha || github.ref }}
+          persist-credentials: false
+      - name: Dictate a sentence, without a GPU
+        run: dev/try-installed.py "$(dev/model.sh)"
+
+  upload:
+    if: inputs.tag || github.event.release.tag_name
+    needs: try
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # To add the package to the release.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+      - run: gh release upload "$TAG" ztt-x86_64.pkg.tar.zst --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

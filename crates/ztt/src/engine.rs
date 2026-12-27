@@ -112,6 +112,10 @@ struct Ready {
 }
 
 fn run(orders: &mpsc::Receiver<Work>, outbox: &Outbox<Message>) {
+    // Only does something with the feature `modules`.
+    if let Err(error) = transcribe_cpp::init_backends_default() {
+        eprintln!("ztt: cannot load the engine's libraries: {error}");
+    }
     let mut ready = None;
     for work in orders {
         outbox.send(match work {

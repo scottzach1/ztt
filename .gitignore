@@ -1,1 +1,6 @@
 /target
+# What makepkg leaves behind.
+/dist/src/
+/dist/pkg/
+/dist/ztt/
+/dist/*.pkg.tar.zst

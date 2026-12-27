@@ -25,6 +25,9 @@ serde_json = "1.0.157"
 
 [features]
 vulkan = ["transcribe-cpp/vulkan"]
+# For a package. The code for each kind of processor, and that for the GPU, are libraries of
+# their own next to libtranscribe.so, and ztt picks what the computer can use.
+modules = ["transcribe-cpp/dynamic-backends"]
 
 [lints]
 workspace = true
