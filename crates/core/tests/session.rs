@@ -250,6 +250,25 @@ fn a_key_that_is_pressed_again_at_once_is_not_tapped() {
     assert_eq!(test.after(5, Command::Start), []);
     assert_eq!(test.after(500, Command::Start), [Effect::Record(2)]);
     assert_eq!(test.after(80, Command::Stop), []);
+
+    // Nor does one that was let go again.
+    let mut test = Test::new();
+    test.does(Command::Start);
+    test.after(2000, Command::Stop);
+    test.event(Event::Recorded(1, ENOUGH));
+    assert_eq!(test.after(5, Command::Start), []);
+    assert_eq!(test.after(95, Command::Stop), []);
+    assert_eq!(test.after(300, Command::Start), [Effect::Record(2)]);
+    assert_eq!(test.after(80, Command::Stop), []);
+
+    // The same if the recording takes long to end.
+    let mut test = Test::new();
+    test.does(Command::Start);
+    test.after(2000, Command::Stop);
+    assert_eq!(test.after(350, Command::Start), []);
+    test.event(Event::Recorded(1, ENOUGH));
+    assert_eq!(test.after(400, Command::Start), [Effect::Record(2)]);
+    assert_eq!(test.after(200, Command::Stop), [Effect::StopRecording(2)]);
 }
 
 #[test]

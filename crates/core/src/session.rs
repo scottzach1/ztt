@@ -437,6 +437,9 @@ impl Session {
         }
         self.forget_single_tap(now, effects);
         if let Some(recording) = self.recording.as_mut() {
+            if recording.stopping {
+                self.may_repeat = Some(now + WHILE_HELD);
+            }
             match recording.hotkey {
                 Hotkey::TappedOnce { is_released, .. } => {
                     recording.hotkey = Hotkey::TappedTwice {
