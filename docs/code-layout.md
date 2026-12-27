@@ -125,6 +125,6 @@ and its live text.
 
 ## Errors
 
-Functions return `Result<_, String>` with a message for the user. Wrong usage and mistakes in the
-config have an [exit code](usage.md#exit-codes) of their own. If the daemon finds the mistake,
-during `ztt reload`, it is an ordinary failure.
+Functions return `Result<_, String>` with a message for the user. Wrong usage has an
+[exit code](usage.md#exit-codes) of its own. A mistake in the config has the same one when the
+daemon starts or `ztt pick` reads it. Elsewhere it is an ordinary failure.

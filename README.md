@@ -75,11 +75,12 @@ Please keep these limits in mind before trying it:
 
 - A Wayland compositor supporting `zwp_virtual_keyboard_v1` (plus `wlr-layer-shell` if you
   want the floating pill).
-- PulseAudio, or PipeWire with its PulseAudio compatibility server (`parec`).
+- PulseAudio, or PipeWire with its PulseAudio compatibility server, and `parec`
+  (in `libpulse` on Arch, `pulseaudio-utils` on Debian, Ubuntu and Fedora).
 - A systemd user session for the background service.
-- Build tools: current stable Rust (`rust` or `rustup`), CMake, and a C++ compiler. For a
-  GPU build, you also need `shaderc` (`glslc`), SPIR-V headers, Vulkan headers, the Vulkan
-  ICD loader, and the Vulkan driver for your GPU.
+- Build tools: Rust 1.89 or newer (from `rustup` if your distribution's is older), CMake, and a
+  C++ compiler. For a GPU build, you also need `shaderc` (`glslc`), SPIR-V headers, Vulkan
+  headers, the Vulkan ICD loader, and the Vulkan driver for your GPU.
 - Optional runtime helpers:
   - `fuzzel` (or any dmenu-compatible menu) for `ztt pick`
   - `wl-clipboard` (`wl-copy`) for `ztt copy` and copying from the menu
@@ -152,8 +153,10 @@ load it.
    systemctl --user restart ztt.service
    ```
 
-2. **Bind hotkeys.** ztt does not grab keys itself. Below is an `sxhkdrc` example (as read
-   by zbspwm); other compositors can bind the same commands to key press and release.
+   Run the same two lines in a terminal now, or log in again.
+
+2. **Bind hotkeys.** ztt does not grab keys itself. The first examples are for the `sxhkdrc` that
+   zbspwm reads; other compositors can bind the same commands to key press and release.
 
    Hold to talk, or tap twice quickly to record hands-free and tap once more to stop:
 
@@ -170,6 +173,18 @@ load it.
    ```sh
    super + @d
    	ztt toggle
+   ```
+
+   In Sway or Hyprland, holding to talk should look like this. Nobody has tried it yet:
+
+   ```
+   # Sway
+   bindsym --no-repeat $mod+d exec ztt start
+   bindsym --release $mod+d exec ztt stop
+
+   # Hyprland
+   bind = SUPER, D, exec, ztt start
+   bindr = SUPER, D, exec, ztt stop
    ```
 
    You can also bind `ztt cancel` to abort recording, transcription, or typing, and

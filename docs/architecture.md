@@ -15,7 +15,7 @@ what, and [security](security.md) what ztt protects you from.
 ```
 
 There is one program. Your hotkey runs a short command, which sends a request to a daemon in
-the background. The daemon stays because loading a model takes seconds.
+the background. The daemon keeps running, because loading a model takes seconds.
 
 ## Crates
 
@@ -49,8 +49,9 @@ the background. The daemon stays because loading a model takes seconds.
 
 **Two at a time.** You can record one dictation while the previous one is being finished. If
 another is already waiting, `start` fails with a notification. The engine and the typist get
-one piece of work at a time. Time limits therefore never include waiting for other work, except
-for a [preview](#the-orb), and cancelling one dictation cannot hit another.
+one piece of work at a time. A time limit therefore counts only the work itself, not the wait for
+other work, except that of a [preview](#the-orb) that is still running. Cancelling one dictation
+cannot hit another.
 
 ### Commands that overtake each other
 
@@ -119,14 +120,14 @@ parec --raw --format=float32le --rate=16000 --channels=1 --latency-msec=20 --cli
 The recorder polls that pipe and one from the main loop, and gives up when the main loop is
 gone. If the whole daemon is killed, `parec` ends at its next write to the pipe. If the
 microphone hangs as well, systemd ends it. A read can end inside a sample, so up to three bytes
-wait for the next one.
+are kept for the next read.
 
 Two minutes of sound take 7.7 MB of memory, and ten minutes 38 MB.
 
 ## Transcribing
 
-transcribe.cpp runs 16 families of models from one file each, on the GPU through Vulkan or on
-the CPU. Its official Rust crate, `transcribe-cpp`, builds it from source, which needs CMake,
+transcribe.cpp runs 16 families of models, each from a single file, on the GPU through Vulkan or
+on the CPU. Its official Rust crate, `transcribe-cpp`, builds it from source, which needs CMake,
 and for the GPU also `glslc` and the SPIR-V headers. The alternative was ONNX Runtime, which
 needs separate code for each family, and CUDA for the GPU.
 
@@ -135,8 +136,9 @@ needs separate code for each family, and CUDA for the GPU.
   that it is ready. Silence is not enough, because the model then writes nothing. Longer
   recordings need other shaders, which took another 3 to 5 seconds. The driver caches all of
   them in a folder of 1 MB, which holds nothing of what you said. With that cache, a start takes
-  0.4 seconds. You can already record one dictation while the model loads. If no model loads in
-  the end, that recording is lost, and a notification says so.
+  0.4 seconds, and longer recordings no longer wait. This was only measured with the NVIDIA
+  driver. You can already record one dictation while the model loads. If no model loads in the
+  end, that recording is lost, and a notification says so.
 - **No model.** The daemon runs without one, so that `ztt model` can be used. `start` fails and
   says what to run.
 - **No GPU.** `device = "gpu"` asks for Vulkan and not for "the best available", which would
@@ -144,9 +146,9 @@ needs separate code for each family, and CUDA for the GPU.
   CPU is about five times slower, which is still quick.
 - **Time limit.** A transcription is cancelled after the length of the recording plus 30
   seconds. If it still runs ten seconds later, the process ends and systemd starts a new one.
-  Loading a model may take five minutes. Parakeet cannot be cancelled halfway. On the CPU it
-  took 6 seconds for 105 seconds of speech, so after `ztt cancel` it finishes in the background
-  and the text is thrown away.
+  Parakeet cannot be cancelled halfway. On the CPU it took 6 seconds for 105 seconds of speech,
+  so after `ztt cancel` it finishes in the background and the text is thrown away. Loading a
+  model may take five minutes, then the process ends too.
 - **Incomplete text.** If the model gives up before the end, or repeats itself, the text goes to
   the history and is not typed.
 - **Logs.** The logs of transcribe.cpp are off, because journald keeps logs on disk.
@@ -212,8 +214,8 @@ of its own, so the text arrives unchanged and triggers no hotkeys.
 
 **Other letters.** Typographic quotes and dashes become plain ones. A text with any other
 character beyond ASCII is not typed at all, but kept in the history with a notification. The
-plan in [#15] is to put letters such as é on unused function keys, from F13 up, for each text.
-That worked in foot and Chrome.
+plan in [#15] is to make a keymap for each text, with letters such as é on unused function keys
+from F13 up. That worked in foot and Chrome.
 
 **Cancelling.** The daemon hangs up, which works even if the compositor does not answer. The
 compositor then removes the keyboard, and releases Shift if it was down. Typing a text may take
@@ -240,14 +242,14 @@ as wide as the text, because it could not be read on top of other text without o
 types in the end comes from the whole recording, so it can differ.
 
 This only runs on the GPU, where one preview takes 45 ms, and only while the engine has nothing
-else to do. Less than 15 seconds are filled up with silence, because the driver prepares shaders
-for each new length, and the daemon warms up this one when it loads the model. While you speak,
-it all takes about 30 % of a CPU core. If a preview hangs for 40 seconds, ztt ends and systemd
-starts it again.
+else to do. A shorter recording is padded with silence to 15 seconds. The driver prepares
+shaders for each new length, so every preview has this one, which the daemon warms up when it
+loads the model. While you speak, it all takes about 30 % of a CPU core. If a preview hangs for
+40 seconds, ztt ends and systemd starts it again.
 
 `fc-match` finds the font the first time that there is text to show. Letters that the font lacks
 become boxes. The text only goes into the pixels, and is forgotten when the window closes. The
-line is 680 wide, so it needs a screen of at least that width.
+line is 680 pixels wide at scale 1, so it needs a screen of at least that width.
 
 **Colours.** Each time the orb opens, `busctl` asks the desktop portal whether the desktop is
 light or dark, and for its accent colour. The bars and the edge use the accent unless it is too
@@ -255,9 +257,8 @@ close to the background. Nothing waits for the answer: until it arrives, or if t
 after two seconds, ztt uses the last one, or dark. With `theme = "light"` or `"dark"` it does not
 ask, and therefore has no accent from the desktop.
 
-ztt only asks a portal that is already running, and never starts one. When such a question once
-started the portal, the session's message bus crashed, for a reason outside of ztt, and took
-most programs with it.
+ztt only asks a portal that is already running, and never starts one. Starting it from a
+question once crashed the session's message bus.
 
 ## Dictionary
 
@@ -277,7 +278,7 @@ dictate again while the menu is open. Asking for an entry that is gone is an err
 `ztt pick` gives the menu one line per entry, starting with its number, and reads only the number
 of the line that comes back. Exit code 10, which rofi and fuzzel use for Alt+1, copies instead of
 typing. After the menu has closed, the pause for the keymap also gives your window time to get
-the focus back.
+the focus back. `dev/headless.sh` checks that with fuzzel.
 
 `ztt copy` runs `wl-copy --sensitive` with the text on standard input. It closes the output of
 `wl-copy`, which stays in the background.

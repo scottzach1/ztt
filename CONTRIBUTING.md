@@ -23,8 +23,8 @@ For anything else, [open an issue](https://github.com/scottzach1/ztt/issues/new)
 - whether you built for the GPU or with `--cpu`, and which GPU you have
 - the lines around the problem from `journalctl --user -u ztt.service`
 
-Issues are public, so read all of this before you post it. Please do not send recordings, or
-dictations with anything private in them.
+Issues are public, so read the output and the log lines before you post them. Please do not send
+recordings, or dictations with anything private in them.
 
 ## Building and testing
 
@@ -38,14 +38,16 @@ dev/check.sh origin/main tests    # only the tests
 ```
 
 `dev/check.sh` must pass before review. It needs CMake and a C++ compiler for transcribe.cpp,
-and downloads the checking tools and a small model for the tests. It compares your commits with
+and `curl` and `unzip` to download the checking tools and a small model for the tests. They go
+to `~/.cache/ztt-tools`, and are for x86-64 Linux only. Run the tests this way too, because
+`cargo test` alone does not know where the model is. It compares your commits with
 `origin/main`, unless you name another branch. It only builds for the CPU, so it does not test
 the GPU.
 
 If you change the daemon, the engine or the typing, also run `dev/headless.sh target/debug/ztt`.
 It dictates recorded speech into real windows in a private river session, and leaves your own
 session alone. It needs river, [zbspwm](https://github.com/scottzach1/zbspwm), grim, Ghostty,
-fuzzel, wl-clipboard, jq and Chrome. If you cannot run it, say so in the pull request.
+fuzzel, wl-clipboard, jq, Python and Chrome. If you cannot run it, say so in the pull request.
 
 Set up the Git hooks once per clone. They check your commit messages, and look for secrets
 before each commit:
@@ -57,10 +59,10 @@ dev/tools.sh
 
 ## Code
 
-[Architecture](docs/architecture.md) explains the design and
-[code layout](docs/code-layout.md) shows where things are. For something larger than a fix, open
-an issue first, so that we can agree on it before you put in the work.
-[Scope](docs/scope.md) says what ztt leaves to other programs.
+[Architecture](docs/architecture.md) explains the design and [code layout](docs/code-layout.md)
+shows where things are. For something larger than a fix, open an issue first, so that we can
+agree on it before you put in the work. [Scope](docs/scope.md) says what ztt leaves to other
+programs.
 
 When a mistake turns up that could happen again, add a rule for it together with the fix:
 
@@ -70,11 +72,12 @@ When a mistake turns up that could happen again, add a rule for it together with
 3. For a pattern, or a rule for one crate, add an ast-grep rule in `dev/rules` with good and bad
    examples in `dev/rule-tests`.
 
-The message must say why, and what to do instead. To make an exception, silence the rule on that
-line and give the reason.
+The rule's message must say why, and what to do instead. To make an exception, silence the rule
+on that line and give the reason.
 
 Update the docs along with the code. GitHub turns `#12` into a link in commits, issues and pull
-requests, but not in files. In the docs, write `[#12]` and add its address at the end of the file.
+requests, but not in files. In the docs, write `[#12]` and add its address at the end of the
+file.
 
 ## Commits
 

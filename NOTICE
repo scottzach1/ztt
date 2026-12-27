@@ -22,13 +22,16 @@ Speech recognition
 
 The program links transcribe.cpp, which contains the other three:
 
-  transcribe.cpp  MIT, The transcribe.cpp authors
-                  https://crates.io/crates/transcribe-cpp
-  ggml            MIT, The ggml authors
-  miniz           MIT
-  Silero VAD      MIT
+  transcribe.cpp  MIT, Copyright (c) 2026 The transcribe.cpp authors
+                  https://github.com/handy-computer/transcribe.cpp
+  ggml            MIT, Copyright (c) 2023-2026 The ggml authors
+  miniz           MIT, Copyright 2013-2014 RAD Game Tools and Valve Software,
+                  Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+  Silero VAD      MIT, Copyright (c) 2020-present Silero Team
 
-Their licence texts come with the source of the crate transcribe-cpp-sys.
+Their licence texts are in THIRD-PARTY-LICENSES.md and LICENSE of the crate transcribe-cpp-sys.
+Whoever passes on a built ztt has to pass on this file and those texts with it, because the
+recording and these libraries are inside the program.
 
 
 Rust crates

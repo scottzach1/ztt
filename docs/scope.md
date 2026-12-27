@@ -50,7 +50,7 @@ For the full list of commands and configuration options, see [docs/usage.md](usa
 
 | Out of scope | Reason or alternative |
 |---|---|
-| Built-in hotkey grabbing | Use `sxhkd`, your compositor's keybindings, or another launcher |
+| Built-in hotkey grabbing | Use your compositor's keybindings, or any program that runs commands on key press and release |
 | LLM cleanup or rewriting | Not planned for now; Parakeet already drops most filler words |
 | Streaming typing into windows while speaking | Not planned for now; corrections mid-sentence are disruptive in real apps |
 | Voice commands, meeting transcription, or text-to-speech | Different problem space |
@@ -58,7 +58,7 @@ For the full list of commands and configuration options, see [docs/usage.md](usa
 | System tray icon or graphical settings window | Configure via `config.toml`; status bar integration via Waybar ([#14]) |
 | Cloud or network-based speech recognition | Excluded deliberately |
 | GNOME and KDE | Neither exposes virtual-keyboard typing in a way ztt can use |
-| X11 | Use an X11 tool such as Voxtype |
+| X11 | Use a tool that supports X11, such as Voxtype |
 
 ## Known limits
 

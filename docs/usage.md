@@ -48,8 +48,8 @@ control, and troubleshooting step. For installation and initial compositor setup
 | Code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | Command or daemon failure (including config errors reported during `ztt reload`) |
-| `2` | Invalid command-line arguments or invalid `config.toml` (also prevents systemd restart loops) |
+| `1` | Command or daemon failure (including config errors found by `ztt reload` or `ztt model`) |
+| `2` | Invalid command-line arguments, or an invalid `config.toml` when starting the daemon or `ztt pick` (also prevents systemd restart loops) |
 | `3` | Menu dismissed without choosing an entry in `ztt pick` |
 
 ## Configuration
