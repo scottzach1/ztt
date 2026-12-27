@@ -1,13 +1,23 @@
-<h1 align="center"><img src="docs/media/banner.webp" alt="ztt: Local Wayland dictation tool that types at your cursor"></h1>
+<h1 align="center">
+  <img src="docs/media/banner.webp" alt="ztt: Local Wayland dictation tool that types at your cursor">
+</h1>
 
-<p align="center"><a href="https://github.com/scottzach1/ztt/actions/workflows/checks.yml"><img src="https://github.com/scottzach1/ztt/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a> <a href="https://github.com/scottzach1/ztt/actions/workflows/tests.yml"><img src="https://github.com/scottzach1/ztt/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a> <a href="https://github.com/scottzach1/ztt/releases"><img src="https://img.shields.io/github/v/release/scottzach1/ztt" alt="Latest release"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/scottzach1/ztt" alt="Licence"></a></p>
+<p align="center">
+  <a href="https://github.com/scottzach1/ztt/actions/workflows/checks.yml"><img src="https://github.com/scottzach1/ztt/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
+  <a href="https://github.com/scottzach1/ztt/actions/workflows/tests.yml"><img src="https://github.com/scottzach1/ztt/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/scottzach1/ztt/releases"><img src="https://img.shields.io/github/v/release/scottzach1/ztt" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/scottzach1/ztt" alt="Licence"></a>
+  <a href="rust-toolchain.toml"><img src="https://img.shields.io/badge/rust-stable-orange" alt="Rust, stable"></a>
+</p>
 
 ztt is a local speech-to-text daemon for Wayland, written in Rust. Hold a hotkey, speak,
 and release: ztt transcribes your voice on your own machine and types the result into the
 focused window. It is built for Linux users who want quick, private dictation without cloud
 services, browser extensions, or bloated desktop apps—similar in spirit to Blurt on macOS.
 
-<p align="center"><img src="docs/media/dictate.webp" width="720" alt="A key is held, bars move with the voice, the words appear above them while talking, then the text is typed into a chat and sent"></p>
+<p align="center">
+  <img src="docs/media/dictate.webp" width="720" alt="A key is held, bars move with the voice, the words appear above them while talking, then the text is typed into a chat and sent">
+</p>
 
 ## What it does
 
@@ -31,7 +41,9 @@ services, browser extensions, or bloated desktop apps—similar in spirit to Blu
   can re-type or copy them later, and vanish on logout, reboot, or restart. `ztt pick`
   opens them in a dmenu-style menu such as `fuzzel`.
 
-<p align="center"><img src="docs/media/pick.webp" width="720" alt="An earlier dictation is chosen in a menu and typed again"></p>
+<p align="center">
+  <img src="docs/media/pick.webp" width="720" alt="An earlier dictation is chosen in a menu and typed again">
+</p>
 
 ## Status and known limits
 
@@ -129,34 +141,7 @@ This downloads 731 MB from Hugging Face into `~/.local/share/ztt/models/` and ve
 SHA-256 checksum. If `ztt.service` is already running without a model, run `ztt reload` to
 load it.
 
-## Updating
-
-```sh
-git pull
-dev/install.sh
-```
-
-Pass `--cpu` again if you installed the CPU-only build. Re-running the installer restarts
-the running daemon, which clears any in-memory history.
-
-## Uninstalling
-
-Stop the service, remove the installed files, and drop any lines you added to your
-compositor startup file, hotkey configuration, and screen locker:
-
-```sh
-systemctl --user stop ztt.service
-rm ~/.local/bin/ztt ~/.config/systemd/user/ztt.service
-systemctl --user daemon-reload
-```
-
-To remove downloaded models, configuration, and the GPU shader cache as well:
-
-```sh
-rm -r ~/.local/share/ztt ~/.config/ztt ~/.cache/ztt
-```
-
-## Setting it up
+### Setting it up
 
 1. **Start ztt with your compositor.** The service needs `WAYLAND_DISPLAY` in systemd's
    user environment before it starts. In your compositor's startup script—for river,
@@ -205,6 +190,35 @@ rm -r ~/.local/share/ztt ~/.config/ztt ~/.cache/ztt
 
    `timeout 1` guarantees the screen still locks even if ztt is unresponsive.
 
+### Updating
+
+```sh
+git pull
+dev/install.sh
+```
+
+Pass `--cpu` again if you installed the CPU-only build. Re-running the installer restarts
+the running daemon, which clears any in-memory history.
+
+### Uninstalling
+
+Stop the service, remove the installed files, and drop any lines you added to your
+compositor startup file, hotkey configuration, and screen locker:
+
+```sh
+systemctl --user stop ztt.service
+rm ~/.local/bin/ztt ~/.config/systemd/user/ztt.service
+systemctl --user daemon-reload
+```
+
+To remove downloaded models, configuration, and the GPU shader cache as well:
+
+```sh
+rm -r ~/.local/share/ztt ~/.config/ztt ~/.cache/ztt
+```
+
+## Using it
+
 ### Your first dictation
 
 Hold your dictation key. Wait a moment for the dim dots at the bottom of the screen to turn
@@ -216,18 +230,19 @@ starts hands-free recording until you tap again. Recordings stop automatically a
 minutes by default (configurable up to ten via `max_seconds`) and are saved to history
 rather than typed, so an unattended recording cannot type into a lock screen.
 
-## Using it
-
-Day-to-day commands at a glance:
+### Everyday commands
 
 - `ztt status` prints the daemon's current state, loaded model, device, and any problem as
   JSON.
 - `ztt history`, `ztt pick`, `ztt type`, `ztt copy`, and `ztt clear` let you inspect,
   re-type, copy, or wipe in-memory dictations.
 - `ztt model list`, `ztt model get NAME`, and `ztt model use NAME` manage speech models.
-- Edit `~/.config/ztt/config.toml` to tune `vocabulary`, `[replacements]`, `[look]`,
-  `live_text`, `orb`, and other options, then run `ztt reload`. Note that live captions are
-  visible to anyone watching a shared screen; set `live_text = false` to hide them.
+
+### Settings
+
+Edit `~/.config/ztt/config.toml` to tune `vocabulary`, `[replacements]`, `[look]`,
+`live_text`, `orb`, and other options, then run `ztt reload`. Note that live captions are
+visible to anyone watching a shared screen; set `live_text = false` to hide them.
 
 See [docs/usage.md](docs/usage.md) for the complete command reference, every configuration
 setting, model details, appearance options, and troubleshooting.
@@ -240,15 +255,17 @@ setting, model details, appearance options, and troubleshooting.
 - [Code layout](docs/code-layout.md)
 - [Security design](docs/security.md)
 
-## Contributing and security
+## Contributing
 
 Bug reports and pull requests are welcome—see [CONTRIBUTING.md](CONTRIBUTING.md). To report
 a security vulnerability privately, see [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-Licensed under the BSD-2-Clause licence. See [LICENSE](LICENSE), and [NOTICE](NOTICE) for
-third-party attributions.
+Licensed under the BSD-2-Clause licence, see [LICENSE](LICENSE). The program includes a spoken
+sentence from the [LibriSpeech corpus](https://www.openslr.org/12), which is licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [NOTICE](NOTICE) has the full
+attribution, and that of the libraries.
 
 [#15]: https://github.com/scottzach1/ztt/issues/15
 [#16]: https://github.com/scottzach1/ztt/issues/16
