@@ -6,14 +6,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::io::Errno;
+use rustix::event::{PollFd, PollFlags};
 use ztt_core::event::{Millis, Recorded, Take};
 
 use crate::daemon::Message;
 use crate::orb::Loudness;
 use crate::programs;
-use crate::wake::Outbox;
+use crate::wake::{Outbox, wait};
 
 /// For the end of the last word.
 const TAIL: Duration = Duration::from_millis(150);
@@ -145,21 +144,16 @@ fn listen(
     let mut stopped: Option<(usize, Instant)> = None;
     let mut buffer = [0; 8192];
     loop {
-        let timeout = stopped.map(|(_, until)| until.saturating_duration_since(Instant::now()));
-        if let Some((before, _)) = stopped
-            && timeout == Some(Duration::ZERO)
+        if let Some((before, until)) = stopped
+            && Instant::now() >= until
         {
             return Ok(End::Stopped(before));
         }
-        let timeout = timeout.and_then(|timeout| Timespec::try_from(timeout).ok());
         let mut fds = [
             PollFd::new(&pipe, PollFlags::IN),
             PollFd::new(&stop, PollFlags::IN),
         ];
-        match poll(&mut fds, timeout.as_ref()) {
-            Err(Errno::INTR) => continue,
-            result => result?,
-        };
+        wait(&mut fds, stopped.map(|(_, until)| until))?;
         let [has_sound, has_order] = fds.map(|fd| !fd.revents().is_empty());
         if has_order {
             match stop.read(&mut [0]) {

@@ -1,9 +1,22 @@
-//! How the other threads tell the main loop something while it waits in `poll`.
+//! How threads wait for several things at once, one of which is a message from another.
 
+use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::{Arc, mpsc};
+use std::time::Instant;
 
-use rustix::event::{EventfdFlags, eventfd};
+use rustix::event::{EventfdFlags, PollFd, Timespec, eventfd, poll};
+use rustix::io::Errno;
+
+/// Until one of these has something, or the deadline. A signal can also end it, and then none has.
+pub fn wait(fds: &mut [PollFd], until: Option<Instant>) -> io::Result<()> {
+    let timeout = until.map(|it| it.saturating_duration_since(Instant::now()));
+    let timeout = timeout.and_then(|it| Timespec::try_from(it).ok());
+    match poll(fds, timeout.as_ref()) {
+        Ok(_) | Err(Errno::INTR) => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
 
 pub struct Inbox<T> {
     messages: mpsc::Receiver<T>,

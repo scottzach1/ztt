@@ -4,7 +4,7 @@ use std::ffi::OsString;
 
 use ztt_core::message::Command;
 
-use crate::{client, daemon, models, pick};
+use crate::{VERSION, client, daemon, models, pick};
 
 const USAGE: &str = "\
 Usage: ztt COMMAND
@@ -57,7 +57,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), Failure> {
     let command = match args[..] {
         ["daemon"] => return daemon::run(),
         ["help" | "--help" | "-h"] => return Ok(client::print(USAGE)?),
-        ["--version"] => return Ok(client::print(env!("CARGO_PKG_VERSION"))?),
+        ["--version"] => return Ok(client::print(VERSION)?),
         ["start"] => Command::Start,
         ["stop"] => Command::Stop,
         ["toggle"] => Command::Toggle,

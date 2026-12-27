@@ -5,8 +5,7 @@ use std::os::unix::net::UnixStream;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::io::Errno;
+use rustix::event::{PollFd, PollFlags};
 use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
 use ztt_core::event::{Client, Effect, Event, Loaded, Millis, Recorded, Take, Transcript};
 use ztt_core::message::{Answer, Command, Reply, State, to_line};
@@ -19,8 +18,8 @@ use crate::orb::{Loudness, Orb};
 use crate::recorder::Recording;
 use crate::socket::Socket;
 use crate::typist::Typist;
-use crate::wake::{Inbox, Outbox, channel};
-use crate::{files, programs};
+use crate::wake::{Inbox, Outbox, channel, wait};
+use crate::{VERSION, files, programs};
 
 /// What the other threads tell the main loop.
 pub enum Message {
@@ -128,8 +127,6 @@ impl Daemon {
         let reap = is_notifying.then(|| Instant::now() + Duration::from_secs(1));
         let deadlines = session.into_iter().chain(self.socket.deadline());
         let deadline = deadlines.chain(reap).min();
-        let timeout = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
-        let timeout = timeout.and_then(|timeout| Timespec::try_from(timeout).ok());
         let mut fds = vec![
             // Nothing is ever asked of it, so all that can come is its end.
             PollFd::new(compositor, PollFlags::IN),
@@ -137,11 +134,8 @@ impl Daemon {
         ];
         let clients = self.socket.fds();
         fds.extend(clients.map(|(fd, flags)| PollFd::from_borrowed_fd(fd, flags)));
-        match poll(&mut fds, timeout.as_ref()) {
-            Ok(_) => Ok(fds[0].revents().is_empty()),
-            Err(Errno::INTR) => Ok(true),
-            Err(error) => Err(format!("poll: {error}")),
-        }
+        wait(&mut fds, deadline).map_err(|error| format!("poll: {error}"))?;
+        Ok(fds[0].revents().is_empty())
     }
 
     fn go_on(&mut self, inbox: &Inbox<Message>) {
@@ -316,7 +310,7 @@ impl Daemon {
 
 fn line(result: Result<Answer, String>) -> Option<String> {
     let reply = Reply {
-        version: env!("CARGO_PKG_VERSION").into(),
+        version: VERSION.into(),
         result,
     };
     to_line(&reply).ok()

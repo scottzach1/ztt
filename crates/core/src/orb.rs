@@ -4,10 +4,20 @@
 use crate::look::Palette;
 use crate::message::State;
 
-pub const WIDTH: u32 = 110;
-pub const HEIGHT: u32 = 36;
-/// The width and height of the line of text above the pill.
-pub const CAPTION: (u32, u32) = (680, 32);
+/// Without the scale of the monitor, as everything here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Size {
+    pub width: u32,
+    pub height: u32,
+}
+
+const WIDTH: u32 = 110;
+const HEIGHT: u32 = 36;
+/// The line of text above the pill.
+pub const CAPTION: Size = Size {
+    width: 680,
+    height: 32,
+};
 /// What stays free between the text and each end of its box.
 pub const PADDING: u32 = 14;
 const GAP: u32 = 8;
@@ -38,18 +48,27 @@ pub fn is_shown(state: State) -> bool {
     matches!(state, State::Opening | State::Listening | State::Working)
 }
 
+/// Written text, in pixels.
+pub struct Letters {
+    /// How much they cover of each pixel, row by row.
+    pub cover: Vec<u8>,
+    /// Between which columns they are.
+    pub start: f32,
+    pub end: f32,
+}
+
 /// What was said so far, in a box of its own, ready to be shown.
 pub struct Caption(Vec<u8>);
 
 impl Caption {
-    /// `letters` says how much they cover of each pixel in `CAPTION`, and `ends` between which
-    /// columns they are.
-    pub fn new(letters: &[u8], ends: (f32, f32), scale: u32, palette: &Palette) -> Self {
-        let columns = (CAPTION.0 * scale) as usize;
-        let radius = CAPTION.1 as f32 / 2.0;
+    /// The letters are in `CAPTION`, with the scale.
+    pub fn new(letters: &Letters, scale: u32, palette: &Palette) -> Self {
+        let columns = (CAPTION.width * scale) as usize;
+        let radius = CAPTION.height as f32 / 2.0;
         // The box ends with half circles around these.
         let inset = radius - PADDING as f32;
-        let (start, end) = (ends.0 / scale as f32 + inset, ends.1 / scale as f32 - inset);
+        let start = letters.start / scale as f32 + inset;
+        let end = letters.end / scale as f32 - inset;
         // A single narrow letter gets a circle.
         let ends = [
             start.min(f32::midpoint(start, end)),
@@ -60,25 +79,30 @@ impl Caption {
             let y = ((index / columns) as f32 + 0.5) / scale as f32;
             let distance = capsule(x, y - radius, ends, radius);
             let letter = f32::from(*letter) / 255.0;
-            let cover = |distance: f32| (0.5 - distance * scale as f32).clamp(0.0, 1.0);
-            let below = cover(distance) * 0.92 * (1.0 - letter);
+            let below = cover(distance, scale) * 0.92 * (1.0 - letter);
             let background = palette
                 .caption_edge
-                .mix(palette.background, cover(distance + 1.0));
+                .mix(palette.background, cover(distance + 1.0, scale));
             let (text, background) = (palette.text.0, background.0);
             let [red, green, blue] = [0, 1, 2].map(|it| text[it] * letter + background[it] * below);
             [blue, green, red, letter + below].map(|it| (it * 255.0).round() as u8)
         };
-        Self(letters.iter().enumerate().flat_map(pixel).collect())
+        Self(letters.cover.iter().enumerate().flat_map(pixel).collect())
     }
 }
 
-/// The width and height, without the scale. The pill stays in the middle of the last rows.
-pub fn size(has_caption: bool) -> (u32, u32) {
+/// Of everything. The pill stays in the middle of the last rows.
+pub fn size(has_caption: bool) -> Size {
     if has_caption {
-        (CAPTION.0, CAPTION.1 + GAP + HEIGHT)
+        Size {
+            height: CAPTION.height + GAP + HEIGHT,
+            ..CAPTION
+        }
     } else {
-        (WIDTH, HEIGHT)
+        Size {
+            width: WIDTH,
+            height: HEIGHT,
+        }
     }
 }
 
@@ -91,7 +115,7 @@ pub fn draw(
     caption: Option<&Caption>,
     palette: &Palette,
 ) -> Vec<u8> {
-    let (width, height) = size(caption.is_some());
+    let Size { width, height } = size(caption.is_some());
     let (columns, rows) = (width * scale, height * scale);
     let mut pixels = Vec::with_capacity((columns * rows * 4) as usize);
     if let Some(caption) = caption {
@@ -115,18 +139,17 @@ fn pill(column: u32, row: u32, scale: u32, bars: &[Bar], palette: &Palette) -> [
     let (width, height) = (WIDTH as f32, HEIGHT as f32);
     let x = (column as f32 + 0.5) / scale as f32;
     let y = (row as f32 + 0.5) / scale as f32;
-    let cover = |distance: f32| (0.5 - distance * scale as f32).clamp(0.0, 1.0);
     let inside = |inset: f32| {
         let radius = height / 2.0 - inset;
         let ends = [height / 2.0, width - height / 2.0];
-        cover(capsule(x, y - height / 2.0, ends, radius))
+        cover(capsule(x, y - height / 2.0, ends, radius), scale)
     };
     let mut colour = palette.edge.mix(palette.background, inside(1.5));
     for (middle, length, strength) in bars {
         let half = (length - BAR) / 2.0;
         let ends = [height / 2.0 - half, height / 2.0 + half];
         let distance = capsule(y, x - middle, ends, BAR / 2.0);
-        colour = colour.mix(palette.bars, cover(distance) * strength);
+        colour = colour.mix(palette.bars, cover(distance, scale) * strength);
     }
     let alpha = inside(0.5) * 0.94;
     let byte = |value: f32| (value * alpha * 255.0).round() as u8;
@@ -156,6 +179,12 @@ fn bars(state: State, levels: &Levels, time: f32) -> [Bar; BARS] {
             _ => (middle, BAR, 0.3),
         }
     })
+}
+
+/// How much of a pixel something covers whose edge is this far from its middle, inside if it is
+/// less than nothing. So edges are smooth.
+fn cover(distance: f32, scale: u32) -> f32 {
+    (0.5 - distance * scale as f32).clamp(0.0, 1.0)
 }
 
 /// How far a point is from a line between two places on the x axis with round ends.
@@ -212,12 +241,17 @@ mod tests {
     #[test]
     fn the_caption_is_above_the_pill() {
         for scale in 1..=3 {
-            let (width, height) = (CAPTION.0 * scale, CAPTION.1 * scale);
-            let mut letters = vec![0; (width * height) as usize];
+            let (width, height) = (CAPTION.width * scale, CAPTION.height * scale);
+            let mut cover = vec![0; (width * height) as usize];
             let (start, end) = (300 * scale, 380 * scale);
             let middle = height / 2 * width;
-            letters[(middle + start) as usize] = 255;
-            let caption = Caption::new(&letters, (start as f32, end as f32), scale, &dark());
+            cover[(middle + start) as usize] = 255;
+            let letters = Letters {
+                cover,
+                start: start as f32,
+                end: end as f32,
+            };
+            let caption = Caption::new(&letters, scale, &dark());
             let draw = |caption| {
                 draw(
                     State::Opening,
@@ -229,7 +263,7 @@ mod tests {
                 )
             };
             let pixels = draw(Some(&caption));
-            let (_, whole) = size(true);
+            let whole = size(true).height;
             assert_eq!(pixels.len() as u32, width * whole * scale * 4);
             let at = |index: u32| &pixels[index as usize * 4..][..4];
             assert_eq!(at(middle + start), [250, 247, 247, 255]);
@@ -259,12 +293,16 @@ mod tests {
 
     #[test]
     fn the_shortest_caption_is_a_circle() {
-        let letters = vec![0; (CAPTION.0 * CAPTION.1) as usize];
-        for ends in [(340.0, 340.0), (339.0, 341.0)] {
-            let Caption(pixels) = Caption::new(&letters, ends, 1, &dark());
-            let row = pixels.chunks(CAPTION.0 as usize * 4).nth(16).unwrap();
+        for (start, end) in [(340.0, 340.0), (339.0, 341.0)] {
+            let letters = Letters {
+                cover: vec![0; (CAPTION.width * CAPTION.height) as usize],
+                start,
+                end,
+            };
+            let Caption(pixels) = Caption::new(&letters, 1, &dark());
+            let row = pixels.chunks(CAPTION.width as usize * 4).nth(16).unwrap();
             let covered = row.chunks(4).filter(|it| it[3] > 100).count() as u32;
-            assert_eq!(covered, CAPTION.1);
+            assert_eq!(covered, CAPTION.height);
         }
     }
 

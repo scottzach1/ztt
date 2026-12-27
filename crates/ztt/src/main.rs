@@ -16,8 +16,11 @@ mod recorder;
 mod socket;
 mod typist;
 mod wake;
+mod window;
 
 use std::process::ExitCode;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn main() -> ExitCode {
     match cli::run(std::env::args_os().skip(1)) {

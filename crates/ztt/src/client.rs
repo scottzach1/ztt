@@ -6,9 +6,8 @@ use std::time::Duration;
 
 use ztt_core::message::{Answer, Command, Reply, from_line, to_line};
 
-use crate::files;
+use crate::{VERSION, files};
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The daemon answers at once, unless it has to load a model.
 const PATIENCE: Duration = Duration::from_secs(5);
 
