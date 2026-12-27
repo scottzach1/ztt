@@ -1,8 +1,10 @@
 [package]
 name = "ztt"
+description = "Dictation for Wayland that stays on your computer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 publish = false
 
 [dependencies]
