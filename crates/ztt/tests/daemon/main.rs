@@ -327,10 +327,13 @@ fn reload_uses_the_new_config_or_says_what_is_wrong() {
     assert!(made.unwrap().success());
     let mut reload = ztt(&session.folder, &["reload"]).spawn().unwrap();
     std::thread::sleep(Duration::from_millis(200));
+    let second = session.ztt(&["reload"]);
+    assert!(String::from_utf8_lossy(&second.stderr).contains("still being read"));
     session.run("cancel");
     wait_for("closed microphone", || session.microphones() == (1, 0));
-    reload.kill().unwrap();
-    reload.wait().unwrap();
+    // Once it can be read, all is well again.
+    fs::write(&config, CONFIG).unwrap();
+    assert!(reload.wait().unwrap().success());
     fs::remove_file(&config).unwrap();
 
     session.configure("micro = 1");

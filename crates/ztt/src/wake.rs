@@ -3,10 +3,14 @@
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::{Arc, mpsc};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rustix::event::{EventfdFlags, PollFd, Timespec, eventfd, poll};
 use rustix::io::Errno;
+use rustix::time::{ClockId, clock_gettime};
+
+/// What `slept` has to grow by to count, as the clocks are not read at the same time.
+pub const NAP: Duration = Duration::from_secs(1);
 
 /// Until one of these has something, or the deadline. A signal can also end it, and then none has.
 pub fn wait(fds: &mut [PollFd], until: Option<Instant>) -> io::Result<()> {
@@ -76,4 +80,12 @@ impl<T> Inbox<T> {
         let _ = rustix::io::read(&*self.bell, &mut [0; 8]);
         self.messages.try_iter().collect()
     }
+}
+
+/// How long the computer has slept since it started.
+pub fn slept() -> Duration {
+    let read = |clock| Duration::try_from(clock_gettime(clock)).unwrap_or_default();
+    // In this order, so that the time between the two does not count.
+    let awake = read(ClockId::Monotonic);
+    read(ClockId::Boottime).saturating_sub(awake)
 }

@@ -22,7 +22,7 @@ use ztt_core::keys::Key;
 
 use crate::daemon::Message;
 use crate::files;
-use crate::wake::Outbox;
+use crate::wake::{NAP, Outbox, slept};
 
 /// An ordinary US keyboard, which the compositor builds from its own files.
 const KEYMAP: &str = r#"xkb_keymap {
@@ -121,6 +121,7 @@ delegate_noop!(Globals: ZwpVirtualKeyboardManagerV1);
 delegate_noop!(Globals: ZwpVirtualKeyboardV1);
 
 fn press(keys: &[Key], stream: UnixStream) -> Result<(), String> {
+    let slept_before = slept();
     let connection = Connection::from_socket(stream).map_err(|it| it.to_string())?;
     let (globals, mut queue) =
         registry_queue_init::<Globals>(&connection).map_err(|it| it.to_string())?;
@@ -155,6 +156,10 @@ fn press(keys: &[Key], stream: UnixStream) -> Result<(), String> {
 
     let since = Instant::now();
     for key in keys {
+        // The main loop may not have noticed yet, and this could be the lock screen.
+        if slept() > slept_before + NAP {
+            return Err("the computer slept".into());
+        }
         let time = since.elapsed().as_millis() as u32;
         modifiers(if key.shift() { SHIFT } else { 0 });
         keyboard.key(time, key.code(), KeyState::Pressed.into());

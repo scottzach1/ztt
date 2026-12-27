@@ -6,7 +6,6 @@ use std::process::Child;
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags};
-use rustix::time::{ClockId, clock_gettime};
 use ztt_core::config::Config;
 use ztt_core::event::{Client, Effect, Event, Loaded, Millis, Recorded, Take, Transcript};
 use ztt_core::message::{Answer, Command, Reply, State, to_line};
@@ -19,7 +18,7 @@ use crate::orb::{Loudness, Orb};
 use crate::recorder::Recording;
 use crate::socket::Socket;
 use crate::typist::Typist;
-use crate::wake::{Inbox, Outbox, channel, wait};
+use crate::wake::{Inbox, NAP, Outbox, channel, slept, wait};
 use crate::{VERSION, files, programs};
 
 /// How long the main loop waits at most while something goes on, as its deadlines do not
@@ -48,6 +47,7 @@ struct Daemon {
     outbox: Outbox<Message>,
     since: Instant,
     slept: Duration,
+    is_reading_config: bool,
     recordings: HashMap<Take, Recording>,
     samples: HashMap<Take, Vec<f32>>,
     notifications: Vec<Child>,
@@ -82,6 +82,7 @@ pub fn run() -> Result<(), Failure> {
         outbox,
         since: Instant::now(),
         slept: slept(),
+        is_reading_config: false,
         recordings: HashMap::new(),
         samples: HashMap::new(),
         notifications: Vec::new(),
@@ -100,14 +101,6 @@ fn refuse_debugging() -> Result<(), String> {
         Some(name) => Err(format!("${name} is set, which could reveal what is said")),
         None => Ok(()),
     }
-}
-
-/// How long the computer has slept since it started.
-fn slept() -> Duration {
-    let read = |clock| Duration::try_from(clock_gettime(clock)).unwrap_or_default();
-    // In this order, so that the time between the two does not count.
-    let awake = read(ClockId::Monotonic);
-    read(ClockId::Boottime).saturating_sub(awake)
 }
 
 impl Daemon {
@@ -142,13 +135,14 @@ impl Daemon {
             .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
         // Before anything else, as a text could be typed into the lock screen.
         let slept = slept();
-        if slept > self.slept + Duration::from_secs(1) {
+        if slept > self.slept + NAP {
             self.slept = slept;
             self.handle(Event::Slept);
         }
         for message in inbox.take() {
             match message {
                 Message::Config(client, config) => {
+                    self.is_reading_config = false;
                     self.handle(Event::Config(client, config));
                     self.orb.look(self.session.config().look.clone());
                 }
@@ -210,13 +204,20 @@ impl Daemon {
 
     fn command(&mut self, client: Client, command: Command) {
         match command {
+            // Otherwise those that hang would use up the clients.
+            Command::Reload if self.is_reading_config => {
+                self.reply(client, Err("the config is still being read".into()));
+            }
             Command::Reload => {
                 // The disk can hang, and `stop` still has to work.
                 let outbox = self.outbox.clone();
                 let read = move || outbox.send(Message::Config(client, files::read_config()));
                 let thread = std::thread::Builder::new().name("config".into());
-                if let Err(error) = thread.spawn(read) {
-                    self.reply(client, Err(format!("cannot read the config: {error}")));
+                match thread.spawn(read) {
+                    Ok(_) => self.is_reading_config = true,
+                    Err(error) => {
+                        self.reply(client, Err(format!("cannot read the config: {error}")));
+                    }
                 }
             }
             Command::Status { follow: true } => match self.socket.follow(client) {

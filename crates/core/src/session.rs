@@ -716,10 +716,11 @@ impl Session {
             effects.push(Effect::StopRecording(recording.take));
             self.recording = Some(recording);
         } else {
-            effects.extend([
-                Effect::Discard(recording.take),
-                Effect::Notify(Notice::NoSound),
-            ]);
+            let notice = match why {
+                Notice::Slept => why,
+                _ => Notice::NoSound,
+            };
+            effects.extend([Effect::Discard(recording.take), Effect::Notify(notice)]);
         }
     }
 

@@ -308,9 +308,14 @@ fn nothing_goes_on_after_the_computer_slept() {
     assert_eq!(test.event(Event::Typed(Err("hung up".into()))), []);
     assert_eq!(test.texts(), ["four", "three", "two", "one"]);
 
+    // Before the microphone gives any sound.
+    test.after(1000, Command::Start);
+    let discarded = [Effect::Discard(5), Effect::Notify(Notice::Slept)];
+    assert_eq!(test.event(Event::Slept), discarded);
+
     // While nothing goes on.
     assert_eq!(test.event(Event::Slept), []);
-    test.dictate(5);
+    test.dictate(6);
     assert_eq!(test.hears("five"), [typed("five ")]);
 }
 

@@ -130,6 +130,12 @@ impl Socket {
     /// Returns the requests that are complete. Each needs a `reply`.
     pub fn serve(&mut self) -> Vec<(Client, Result<Command, String>)> {
         let mut requests = Vec::new();
+        // First, so that nobody has to make room who has just asked.
+        self.connections.retain_mut(|connection| {
+            let request = connection.read();
+            requests.extend(request.map(|request| (connection.client, request)));
+            connection.is_alive()
+        });
         // Not for ever, if somebody connects without end.
         for _ in 0..MAX_CLIENTS {
             if !self.has_room() {
@@ -158,11 +164,6 @@ impl Socket {
             requests.extend(request.map(|request| (connection.client, request)));
             self.connections.push(connection);
         }
-        self.connections.retain_mut(|connection| {
-            let request = connection.read();
-            requests.extend(request.map(|request| (connection.client, request)));
-            connection.is_alive()
-        });
         requests
     }
 
