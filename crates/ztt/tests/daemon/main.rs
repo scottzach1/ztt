@@ -18,17 +18,20 @@ use std::time::{Duration, Instant};
 
 use harness::{CONFIG, MISSING, SILENT, Session, WORKING, wait_for, write_program, ztt};
 
+/// What `ztt status --follow` sends.
+const FOLLOW: &[u8] = b"{\"status\":{\"follow\":true}}\n";
+
 #[test]
 fn writes_down_what_was_said() {
     let session = Session::new(WORKING);
-    let history = || String::from_utf8(session.ztt(&["history"]).stdout).unwrap();
+    let history = || session.prints(&["history"]);
     assert_eq!(history(), "");
     session.start();
     session.run("stop");
     wait_for("text", || !history().is_empty());
     let text = history();
     assert!(text.starts_with("1  Mr. Quilter is the"), "{text}");
-    let status = String::from_utf8(session.ztt(&["status"]).stdout).unwrap();
+    let status = session.prints(&["status"]);
     assert!(
         status.contains("\"vocabulary\":false"),
         "this model has none"
@@ -120,7 +123,7 @@ fn earlier_ones_can_be_typed_and_copied() {
     session.end_compositor();
     wait_for("end", || code(&["status"]) == Some(1));
     assert_eq!(code(&["pick"]), Some(1));
-    fs::write(session.folder.join("ztt/config.toml"), "micro = 1").unwrap();
+    session.configure("micro = 1");
     assert_eq!(code(&["pick"]), Some(2));
     for told in ["does not answer", "mistake in the config"] {
         wait_for(told, || session.read("notifications").contains(told));
@@ -131,7 +134,7 @@ fn earlier_ones_can_be_typed_and_copied() {
 fn says_that_there_is_no_model() {
     let session = Session::with_config(WORKING, "model = \"other\"");
     session.wait_for_state("no-model");
-    let status = String::from_utf8(session.ztt(&["status"]).stdout).unwrap();
+    let status = session.prints(&["status"]);
     assert!(status.contains("ztt/models/other.gguf"), "{status}");
     assert_eq!(session.ztt(&["start"]).status.code(), Some(1));
     wait_for("notification", || {
@@ -139,7 +142,7 @@ fn says_that_there_is_no_model() {
     });
     assert_eq!(session.microphones(), (0, 0));
 
-    fs::write(session.folder.join("ztt/config.toml"), CONFIG).unwrap();
+    session.configure(CONFIG);
     session.run("reload");
     assert_eq!(session.state(), "idle");
 }
@@ -153,11 +156,11 @@ fn keeps_its_model_if_the_new_one_is_damaged() {
     for (name, size) in [("header", 100), ("rest", small.len() / 2)] {
         fs::write(models.join(format!("{name}.gguf")), &small[..size]).unwrap();
         let config = format!("model = \"{name}\"\ndevice = \"cpu\"");
-        fs::write(session.folder.join("ztt/config.toml"), config).unwrap();
+        session.configure(&config);
         let output = session.ztt(&["reload"]);
         assert_eq!(output.status.code(), Some(1), "{name}: {output:?}");
         assert_eq!(session.state(), "idle");
-        let status = String::from_utf8(session.ztt(&["status"]).stdout).unwrap();
+        let status = session.prints(&["status"]);
         assert!(status.contains("\"model\":\"small\""), "{status}");
     }
 }
@@ -172,7 +175,7 @@ fn switches_to_another_model_and_remembers_it() {
     fs::rename(&config, &kept).unwrap();
     symlink(&kept, &config).unwrap();
     symlink(models.join("small.gguf"), models.join("mine.gguf")).unwrap();
-    let list = || String::from_utf8(session.ztt(&["model", "list"]).stdout).unwrap();
+    let list = || session.prints(&["model", "list"]);
     assert!(list().contains("\n  mine "), "{}", list());
     assert!(list().contains("\n* small "));
 
@@ -191,7 +194,7 @@ fn switches_to_another_model_and_remembers_it() {
         assert_eq!(session.ztt(&["model", "use", name]).status.code(), Some(1));
     }
     assert!(list().contains("\n* mine "));
-    let status = String::from_utf8(session.ztt(&["status"]).stdout).unwrap();
+    let status = session.prints(&["status"]);
     assert!(status.contains("\"model\":\"mine\""), "{status}");
 }
 
@@ -310,18 +313,14 @@ fn the_microphone_closes_when_the_daemon_is_killed() {
 #[test]
 fn reload_uses_the_new_config_or_says_what_is_wrong() {
     let session = Session::new(WORKING);
-    fs::write(
-        session.folder.join("ztt/config.toml"),
-        format!("{CONFIG}microphone = \"-a b\""),
-    )
-    .unwrap();
+    session.configure(&format!("{CONFIG}microphone = \"-a b\""));
     session.run("reload");
     session.run("start");
     session.wait_for_state("listening");
     assert!(session.read("arguments").ends_with(" --device=-a b\n"));
     session.run("cancel");
 
-    fs::write(session.folder.join("ztt/config.toml"), "micro = 1").unwrap();
+    session.configure("micro = 1");
     let output = session.ztt(&["reload"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("config.toml"));
@@ -408,9 +407,7 @@ fn bad_requests_do_no_harm() {
 fn a_follower_gets_every_status() {
     let session = Session::new(WORKING);
     let mut follower = session.connect();
-    follower
-        .write_all(b"{\"status\":{\"follow\":true}}\n")
-        .unwrap();
+    follower.write_all(FOLLOW).unwrap();
     let mut lines = BufReader::new(follower).lines();
     let mut expect = |state: &str| {
         let line = lines.next().unwrap().unwrap();
@@ -427,9 +424,7 @@ fn a_follower_gets_every_status() {
     let others: Vec<_> = (0..7)
         .map(|_| {
             let mut stream = session.connect();
-            stream
-                .write_all(b"{\"status\":{\"follow\":true}}\n")
-                .unwrap();
+            stream.write_all(FOLLOW).unwrap();
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
             stream
@@ -467,7 +462,7 @@ fn ends_with_the_compositor() {
 #[test]
 fn what_is_cancelled_while_it_is_transcribed_is_forgotten() {
     let session = Session::new(WORKING);
-    let history = || String::from_utf8(session.ztt(&["history"]).stdout).unwrap();
+    let history = || session.prints(&["history"]);
     session.start();
     session.run("stop");
     session.wait_for_state("working");

@@ -143,6 +143,15 @@ impl Session {
         ztt(&self.folder, args).output().unwrap()
     }
 
+    pub fn prints(&self, args: &[&str]) -> String {
+        String::from_utf8(self.ztt(args).stdout).unwrap()
+    }
+
+    /// Without `reload`.
+    pub fn configure(&self, config: &str) {
+        fs::write(self.folder.join("ztt/config.toml"), config).unwrap();
+    }
+
     pub fn run(&self, command: &str) {
         let output = self.ztt(&[command]);
         assert!(output.status.success(), "{command}: {output:?}");
