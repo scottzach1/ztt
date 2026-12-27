@@ -66,12 +66,13 @@ pub fn run() -> Result<(), Failure> {
     let (outbox, inbox) = channel()?;
     let (session, effects) = Session::new(config);
     let loudness = Loudness::default();
+    let look = session.config().look.clone();
     let mut daemon = Daemon {
         session,
         socket,
         engine: Engine::start(outbox.clone())?,
         typist: Typist::start(outbox.clone())?,
-        orb: Orb::start(loudness.clone())?,
+        orb: Orb::start(loudness.clone(), look)?,
         loudness,
         outbox,
         since: Instant::now(),
@@ -207,7 +208,10 @@ impl Daemon {
 
     fn command(&mut self, client: Client, command: Command) {
         match command {
-            Command::Reload => self.handle(Event::Config(client, files::read_config())),
+            Command::Reload => {
+                self.handle(Event::Config(client, files::read_config()));
+                self.orb.look(self.session.config().look.clone());
+            }
             Command::Status { follow: true } => match self.socket.follow(client) {
                 Ok(()) => self.handle(Event::Command(client, command)),
                 Err(error) => self.reply(client, Err(error)),

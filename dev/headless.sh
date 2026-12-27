@@ -34,6 +34,13 @@ one() (
 		while head -c 3200 /dev/zero; do sleep 0.05; done
 	END
 	printf '#!/bin/sh\necho "$*" >>%s/notifications\n' "$dir" >"$dir/bin/notify-send"
+	cat >"$dir/bin/busctl" <<-'END'
+		#!/bin/sh
+		echo $$ >>"$XDG_RUNTIME_DIR/asked"
+		# The first one hangs.
+		[ "$(wc -l <"$XDG_RUNTIME_DIR/asked")" -gt 1 ] || exec sleep 1000
+		echo '{"data":[{"org.freedesktop.appearance":{"color-scheme":{"type":"u","data":2}}}]}'
+	END
 	chmod +x "$dir"/bin/*
 	python3 - crates/ztt/src/speech.s16 "$dir/speech" <<-'END'
 		import array, sys
@@ -127,13 +134,18 @@ one() (
 	"$hold" ctrl+space 80 2
 	sleep 1
 	[ "$(state)" = listening ] || fail "two taps do not record: $(state)"
-	until_true has_bars || fail "the orb has no white bars"
+	until_true has_bars || fail "the orb has no bars"
+	is_light || fail "the orb is not light, as the desktop is"
 	[ "${DEVICE:-cpu}" = cpu ] || until_true has_caption || fail "there is no text above it"
 	"$hold" ctrl+space 80 1
 	until_true '[ "$(content)" = "${typed%|}$expected|" ]' || fail "after two taps: $(state), $(ztt history | wc -l) in the history, $(content)"
 	until_true '[ "$(state)" = idle ]' && sleep 0.2
 	! has_bars || fail "the orb is still there"
 	! has_caption || fail "the text is still there"
+
+	# Once each time that it was shown.
+	[ "$(wc -l <"$dir/asked")" -le 10 ] || fail "asked for the theme $(wc -l <"$dir/asked") times"
+	[ ! -e "/proc/$(head -n 1 "$dir/asked")" ] || fail "the first question is still there"
 
 	[ ! -s "$dir/fired" ] || fail "hotkeys: $(tr '\n' ' ' <"$dir/fired")"
 	# If they could not fire at all, that would mean nothing.
@@ -159,13 +171,18 @@ greens() {
 	grim -g "$1" -t ppm - | tail -n +4 | od -An -v -tu1 -w3 |
 		awk 'NR == 1 { low = $2 } { if ($2 < low) low = $2; if ($2 > high) high = $2 } END { print low, high }'
 }
-# White next to dark, which neither an empty window nor a dim pill has.
+# Bright next to dark, which neither an empty window nor a dim pill has.
 has_both() {
 	read -r low high < <(greens "$1")
 	[ -n "$low" ] || fail "grim does not work"
 	[ "$low" -lt 90 ] && [ "$high" -gt 200 ]
 }
 has_bars() { has_both "600,672 80x12"; }
+# Above the bars, where the pill has nothing.
+is_light() {
+	read -r low _ < <(greens "620,664 40x3")
+	[ "$low" -gt 200 ]
+}
 has_caption() { has_both "560,628 160x32"; }
 state() { ztt status 2>/dev/null | jq -r .state; }
 

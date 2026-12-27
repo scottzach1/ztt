@@ -1,6 +1,7 @@
 //! `ztt`: the commands and the background process.
 #![forbid(unsafe_code)]
 
+mod appearance;
 mod cli;
 mod client;
 mod daemon;

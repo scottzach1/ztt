@@ -15,6 +15,7 @@ crates/core/src/          no Wayland, sockets, files, processes or clock
   history.rs              History
   catalog.rs              the list of models
   orb.rs                  the pixels of the orb
+  look.rs                 its colours, from the config and the desktop
 
 crates/ztt/src/
   main.rs                 picks the command or the daemon
@@ -30,6 +31,7 @@ crates/ztt/src/
   typist.rs               the virtual keyboard
   orb.rs                  the window of the orb
   font.rs                 its letters
+  appearance.rs           asking the desktop for its colours
   models.rs               listing, downloading and choosing
   programs.rs             the only place that starts programs
   wake.rs                 how threads wake up the main loop

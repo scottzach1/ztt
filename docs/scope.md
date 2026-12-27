@@ -80,6 +80,14 @@ vocabulary = ["vetaur", "zbspwm", "Supabase"]
 # What it still gets wrong. Whole words or symbols on their own, in any case.
 [replacements]
 "vet our" = "vetaur"
+
+# Colours and font of the orb.
+[look]
+theme = "auto"          # as the desktop, or "light" or "dark", without its accent colour
+font = "sans-serif"     # any name that `fc-match` knows
+# For each theme, what is not set stays as it is. This is Catppuccin with mauve.
+# light = { background = "#eff1f5", text = "#4c4f69", accent = "#8839ef" }
+# dark = { background = "#1e1e2e", text = "#cdd6f4", accent = "#cba6f7" }
 ```
 
 ## In scope

@@ -24,9 +24,11 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::{
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     self, Anchor, ZwlrLayerSurfaceV1,
 };
+use ztt_core::look::{Look, Palette, Theme};
 use ztt_core::message::State;
 use ztt_core::orb::{CAPTION, Caption, Levels, PADDING, draw, is_shown, size};
 
+use crate::appearance::Appearance;
 use crate::files;
 use crate::font::Font;
 use crate::wake::{Inbox, Outbox, channel};
@@ -57,18 +59,19 @@ impl Loudness {
 enum Order {
     Show(State),
     Say(String),
+    Look(Look),
 }
 
 pub struct Orb(Outbox<Order>);
 
 impl Orb {
     /// Without one, everything else still works.
-    pub fn start(loudness: Loudness) -> Result<Self, String> {
+    pub fn start(loudness: Loudness, look: Look) -> Result<Self, String> {
         let (outbox, inbox) = channel()?;
         std::thread::Builder::new()
             .name("orb".into())
             .spawn(move || {
-                if let Err(error) = run(&inbox, &loudness) {
+                if let Err(error) = run(&inbox, &loudness, look) {
                     eprintln!("ztt: cannot show the orb: {error}");
                 }
             })
@@ -84,6 +87,11 @@ impl Orb {
     /// What was said so far, or nothing.
     pub fn say(&self, text: String) {
         self.0.send(Order::Say(text));
+    }
+
+    /// From the next time that it is shown.
+    pub fn look(&self, look: Look) {
+        self.0.send(Order::Look(look));
     }
 }
 
@@ -118,7 +126,7 @@ struct Screen {
     scale: Option<u32>,
 }
 
-fn run(inbox: &Inbox<Order>, loudness: &Loudness) -> Result<(), String> {
+fn run(inbox: &Inbox<Order>, loudness: &Loudness, mut look: Look) -> Result<(), String> {
     let stream = UnixStream::connect(files::compositor()?).map_err(|it| it.to_string())?;
     let connection = Connection::from_socket(stream).map_err(|it| it.to_string())?;
     let (globals, mut queue) =
@@ -136,20 +144,34 @@ fn run(inbox: &Inbox<Order>, loudness: &Loudness) -> Result<(), String> {
     // Since it is shown, as a long time would lose its fractions.
     let mut since = Instant::now();
     let mut text = Text::default();
+    let mut appearance = Appearance::default();
     let mut next = since;
+    let mut was_shown = false;
     loop {
         for order in inbox.take() {
             match order {
                 Order::Show(new) => state = new,
-                Order::Say(new) => text.set(new),
+                Order::Say(new) => text.set(new, &look.font),
+                Order::Look(new) => {
+                    if new.font != look.font {
+                        text.font = None;
+                    }
+                    look = new;
+                }
             }
         }
         let is_shown = is_shown(state);
         if !is_shown {
             screen.close();
             since = Instant::now();
-            text.set(String::new());
+            text.set(String::new(), &look.font);
+            appearance.give_up();
+        } else if !was_shown && look.theme == Theme::Auto {
+            // As day and night can change it. Not for each window, as the compositor can close
+            // them all.
+            appearance.ask();
         }
+        was_shown = is_shown;
         // Before that, the loudness is still that of the last recording.
         let is_listening = state == State::Listening;
         if !is_listening {
@@ -165,9 +187,11 @@ fn run(inbox: &Inbox<Order>, loudness: &Loudness) -> Result<(), String> {
             if is_listening {
                 levels.add(loudness.get());
             }
+            let palette = Palette::new(&look, appearance.answer());
             let time = since.elapsed().as_secs_f32();
             screen.draw(&globals, &handle, text.size(), |scale| {
-                draw(state, &levels, time, scale, text.caption(scale))
+                let caption = text.caption(scale, &palette);
+                draw(state, &levels, time, scale, caption, &palette)
             })?;
         }
         let timeout = is_shown.then(|| next.saturating_duration_since(Instant::now()));
@@ -180,14 +204,14 @@ struct Text {
     text: String,
     /// Looked for once there is something to write. None inside if there is none.
     font: Option<Option<Font>>,
-    /// Of `text`, for this scale.
-    caption: Option<(u32, Caption)>,
+    /// Of `text`, for this scale and these colours.
+    caption: Option<((u32, Palette), Caption)>,
 }
 
 impl Text {
-    fn set(&mut self, text: String) {
+    fn set(&mut self, text: String, font: &str) {
         if !text.is_empty() && self.font.is_none() {
-            let font = Font::find();
+            let font = Font::find(font);
             self.font = Some(
                 font.inspect_err(|error| eprintln!("ztt: cannot show the text: {error}"))
                     .ok(),
@@ -208,12 +232,17 @@ impl Text {
         size(self.font().is_some())
     }
 
-    fn caption(&mut self, scale: u32) -> Option<&Caption> {
+    fn caption(&mut self, scale: u32, palette: &Palette) -> Option<&Caption> {
         let font = self.font()?;
-        if self.caption.as_ref().is_none_or(|it| it.0 != scale) {
+        if self
+            .caption
+            .as_ref()
+            .is_none_or(|it| it.0 != (scale, *palette))
+        {
             let [width, height, margin] = [CAPTION.0, CAPTION.1, PADDING].map(|it| it * scale);
             let (letters, ends) = font.write(&self.text, width, height, margin);
-            self.caption = Some((scale, Caption::new(&letters, ends, scale)));
+            let caption = Caption::new(&letters, ends, scale, palette);
+            self.caption = Some(((scale, *palette), caption));
         }
         self.caption.as_ref().map(|it| &it.1)
     }

@@ -34,11 +34,25 @@ pub fn curl(url: &str, size: u64, file: File) -> io::Result<Child> {
     command.stdin(Stdio::null()).stdout(file).spawn()
 }
 
-/// Prints the file of the font that the user has chosen for everything.
-pub fn font() -> io::Result<Child> {
+/// Prints the file of the font that fits this name best.
+pub fn font(name: &str) -> io::Result<Child> {
     let mut command = Command::new("fc-match");
-    command.args(["--format=%{file}", "sans-serif"]);
+    command.args(["--format=%{file}", "--", name]);
     command.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()
+}
+
+/// Prints whether the desktop is light or dark, and its accent colour, as JSON. It only asks a
+/// portal that already runs.
+pub fn appearance() -> io::Result<Child> {
+    let mut command = Command::new("busctl");
+    command.args(["--user", "--json=short", "--timeout=1", "--auto-start=no"]);
+    command.args(["call", "org.freedesktop.portal.Desktop"]);
+    command.args(["/org/freedesktop/portal/desktop"]);
+    command.args(["org.freedesktop.portal.Settings", "ReadAll"]);
+    command.args(["as", "1", "org.freedesktop.appearance"]);
+    command.stdin(Stdio::null()).stdout(Stdio::piped());
+    // Without a portal it complains each time.
+    command.stderr(Stdio::null()).spawn()
 }
 
 /// A menu that the user has chosen. It gets the lines and gives back one.

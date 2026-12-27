@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod config;
 pub mod history;
 pub mod keys;
+pub mod look;
 pub mod message;
 pub mod orb;
 pub mod session;

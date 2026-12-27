@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use crate::look::Look;
+
 pub const DEFAULT_MODEL: &str = "parakeet-unified-en-0.6b";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -28,6 +30,8 @@ pub struct Config {
     pub orb: bool,
     /// And what it hears, if the model is on the GPU.
     pub live_text: bool,
+    /// Its colours and font.
+    pub look: Look,
     /// How many dictations to remember.
     pub history: usize,
     /// The menu and its arguments. It gets one line for each entry.
@@ -46,6 +50,7 @@ impl Default for Config {
             trailing_space: true,
             orb: true,
             live_text: true,
+            look: Look::default(),
             history: 50,
             menu: ["fuzzel", "--dmenu", "--prompt", "ztt "]
                 .map(String::from)
@@ -78,6 +83,7 @@ impl Config {
         if self.microphone.contains(char::is_control) {
             return Err("microphone has a control character".into());
         }
+        self.look.check()?;
         if self
             .vocabulary
             .iter()
@@ -196,6 +202,14 @@ mod tests {
             "[replacements]\n\" \" = \"x\"",
             "[replacements]\n\"new line\" = \"\\n\"",
             "[other]",
+            "[look]\ntheme = \"blue\"",
+            "[look]\nfont = \"\"",
+            "[look]\nlight = { text = \"red\" }",
+            "[look]\ndark = { colour = \"#000000\" }",
+            // Each of these is as light or dark as what is behind it.
+            "[look]\nlight = { accent = \"#f0f0f0\" }",
+            "[look]\ndark = { text = \"#202020\" }",
+            "[look]\ndark = { background = \"#ffffff\" }",
         ] {
             assert!(Config::parse(text).is_err(), "{text}");
         }

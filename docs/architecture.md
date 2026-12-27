@@ -217,19 +217,19 @@ The keymap goes through a memfd, not a file.
 
 ## The orb
 
-A small dark pill at the bottom of the screen that has the focus. Dim dots mean that the
-microphone does not hear anything yet, white bars that move with the voice that it does, and
-dots with a dim light that runs over them that the text is being written or typed. In
-silence the bars breathe a little.
-Otherwise there is no window, and its thread sleeps. `orb = false` turns it off.
+A small pill at the bottom of the screen that has the focus. Dim dots mean that the
+microphone does not hear anything yet, bright bars that move with the voice that it does,
+and dots with a dim light that runs over them that the text is being written or typed. In
+silence the bars breathe a little. Otherwise there is no window, and its thread sleeps. `orb
+= false` turns it off.
 
 It is a `zwlr_layer_surface_v1` above everything, with a connection of its own. It asks for
 no keyboard and has no place to click, so the window below keeps the focus, which the typing
 needs. The pixels are calculated in `core` 30 times a second and go through a memfd, without
 a graphics library. That takes 1 to 2 % of a CPU core, or 7 % on a screen with twice the scale.
 
-**What was said so far.** Twice a second, the engine transcribes the last 15 seconds again,
-and the end of that floats above the pill, in one line whose start fades out. It has a dark
+**What was said so far.** About twice a second, the engine transcribes the last 15 seconds again,
+and the end of that floats above the pill, in one line whose start fades out. It has a
 box of its own, as wide as the text, because it could not be read above other text without
 one. It only happens on the GPU, where one takes 45 ms, and while the engine has nothing
 else to do. What is typed at the end still comes from the whole recording, so it can differ.
@@ -238,10 +238,20 @@ each new length. The daemon does that for 15 seconds when it loads the model. Wh
 speaks, all this takes about 30 % of a CPU core. `live_text = false` turns it off. A preview
 that does not end in 40 seconds ends ztt, as with a transcription.
 
-`fc-match` finds the font that the user has chosen for `sans-serif`, the first time that
-there is text. The text goes nowhere but into the pixels, and is forgotten with the window.
-Letters that this font lacks become boxes. The line is 680 wide, so it needs a screen of
-that width.
+`fc-match` finds the font from the config, by default the one that the user has chosen for
+`sans-serif`, the first time that there is text. The text goes nowhere but into the pixels,
+and is forgotten with the window. Letters that this font lacks become boxes. The line is 680
+wide, so it needs a screen of that width.
+
+**Colours.** Each time that the orb opens, `busctl` asks the desktop portal whether the desktop
+is light or dark, and for its accent colour, which the bars and the edge get unless it is
+too close to the background. Nothing waits for the answer: until it is there, and if there is
+none after two seconds, the last one counts, or dark. With a `theme` in the config it asks
+nothing, so there is no accent of the desktop either. The
+config can set each colour, because many desktops have no accent, and the theme and the font.
+ztt never starts the portal, but only asks one that runs. When such a question started it
+once, the message bus of the session crashed, for a reason outside of ztt, and most programs
+with it.
 
 The recorder leaves the loudness of the last samples in a number that the orb reads. If the
 compositor has no layer shell, as in GNOME, or something else fails, the log says so, and
@@ -323,7 +333,7 @@ and without systemd the next daemon replaces a socket whose lock is free.
 | `sha2` | Checksums of models |
 
 No async runtime and no HTTP library. Programs: `parec`, and if used, `curl`,
-`wl-copy`, `notify-send`, `fc-match` and a menu.
+`wl-copy`, `notify-send`, `fc-match`, `busctl` and a menu.
 
 ## Testing
 
@@ -352,7 +362,7 @@ Checked on 2026-12-27 on the Ryzen 5900X and RTX 3080, with river 0.5.2.
 | Super on another keyboard changes nothing, held or let go in the pause or while typing | The same, with a hotkey on one of the typed letters |
 | Sending modifiers is enough for the keymap, without pressing shift | The same |
 | The service can only make its socket in a `RuntimeDirectory` | `systemd-run --user` |
-| The bars are white while the microphone is open and gone afterwards | `dev/headless.sh`, and pictures at scale 1 and 2 |
+| The bars are bright while the microphone is open and gone afterwards | `dev/headless.sh`, and pictures at scale 1 and 2 |
 | `parec` ends when nothing reads its pipe | It took 15 ms |
 | The model runs on the GPU without network and with a read-only home | `systemd-run --user` with the settings in [security](security.md) |
 | The C920 gives its first samples after 0.20 to 0.27 s, or 0.01 s if it was open a second before | Timed `parec` three times |

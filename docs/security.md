@@ -64,6 +64,10 @@ screen is locked. Two things help:
   default. A bubblewrap or firejail profile that shares all of `$XDG_RUNTIME_DIR` does.
   Such a program could then read the history and type.
 - **A daemon that is not started by systemd.** It works, but is not locked down.
+- **A desktop portal that lies.** Each time that the orb opens, `busctl` asks it over the session
+  bus for the theme and accent colour. ztt reads at most 10 kB of the answer for at most two
+  seconds, and takes only those two from it, so the worst is another colour. An accent that would
+  hide the bars is not used.
 - **Getting out through other programs.** The daemon can reach every socket of the user,
   as it needs those of PulseAudio, Wayland and D-Bus. Code that takes it over could ask
   another program to use the network.

@@ -15,9 +15,9 @@ const FADE: f32 = 1.0;
 pub struct Font(FontVec);
 
 impl Font {
-    /// The one that the user has chosen for everything.
-    pub fn find() -> Result<Self, String> {
-        let child = programs::font().map_err(|error| format!("fc-match: {error}"))?;
+    /// The one that fits this name best, for fontconfig.
+    pub fn find(name: &str) -> Result<Self, String> {
+        let child = programs::font(name).map_err(|error| format!("fc-match: {error}"))?;
         #[allow(clippy::disallowed_methods, reason = "only the orb waits")]
         let output = child.wait_with_output();
         let path = output.map_err(|error| format!("fc-match: {error}"))?.stdout;
