@@ -76,7 +76,9 @@ fn fetch(
     // One download at a time, until the end of this function. The file always stays, as
     // others could otherwise lock one that is gone. No model can have such a name, with a dot.
     let lock = folder.join(".lock");
-    let locked = File::create(&lock).map_err(|error| failed(&lock, error))?;
+    let mut options = File::options();
+    options.write(true).create(true).truncate(false);
+    let locked = options.open(&lock).map_err(|error| failed(&lock, error))?;
     locked.try_lock().map_err(|error| match error {
         TryLockError::WouldBlock => "another download is running".into(),
         TryLockError::Error(error) => failed(&lock, error),

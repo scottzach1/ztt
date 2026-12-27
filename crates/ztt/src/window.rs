@@ -79,6 +79,7 @@ struct Buffer {
 
 impl Screen {
     pub fn connect() -> Result<Self, String> {
+        #[allow(clippy::disallowed_methods, reason = "only the orb waits")]
         let stream = UnixStream::connect(files::compositor()?).map_err(|it| it.to_string())?;
         let connection = Connection::from_socket(stream).map_err(|it| it.to_string())?;
         let (globals, queue) =

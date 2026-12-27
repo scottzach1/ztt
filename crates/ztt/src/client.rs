@@ -46,14 +46,19 @@ struct Answers {
 
 impl Answers {
     fn to(command: &Command) -> Result<Self, String> {
-        let mut stream =
-            UnixStream::connect(files::socket()?).map_err(|error| match error.kind() {
-                ErrorKind::NotFound | ErrorKind::ConnectionRefused => {
-                    "the daemon is not running. Start it with `systemctl --user restart ztt.service`"
-                        .into()
-                }
-                _ => format!("cannot reach the daemon: {error}"),
-            })?;
+        let socket = files::socket()?;
+        #[allow(clippy::disallowed_methods, reason = "a command may wait")]
+        let mut stream = UnixStream::connect(&socket).map_err(|error| match error.kind() {
+            ErrorKind::NotFound | ErrorKind::ConnectionRefused => {
+                "the daemon is not running. Start it with `systemctl --user restart ztt.service`"
+                    .into()
+            }
+            _ => format!("cannot reach the daemon: {error}"),
+        })?;
+        // Otherwise it could be the socket of another user.
+        for folder in socket.ancestors().skip(1).take(2) {
+            files::check_private(folder)?;
+        }
         let is_slow = matches!(command, Command::Use(_) | Command::Reload);
         let line = to_line(command)?;
         stream

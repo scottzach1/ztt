@@ -13,6 +13,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
+use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -318,7 +319,19 @@ fn reload_uses_the_new_config_or_says_what_is_wrong() {
     session.run("start");
     session.wait_for_state("listening");
     assert!(session.read("arguments").ends_with(" --device=-a b\n"));
+
+    // Even if reading it hangs, the microphone can be closed.
+    let config = session.folder.join("ztt/config.toml");
+    fs::remove_file(&config).unwrap();
+    let made = Command::new("mkfifo").arg(&config).status();
+    assert!(made.unwrap().success());
+    let mut reload = ztt(&session.folder, &["reload"]).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(200));
     session.run("cancel");
+    wait_for("closed microphone", || session.microphones() == (1, 0));
+    reload.kill().unwrap();
+    reload.wait().unwrap();
+    fs::remove_file(&config).unwrap();
 
     session.configure("micro = 1");
     let output = session.ztt(&["reload"]);
@@ -340,14 +353,18 @@ fn only_the_owner_can_reach_the_socket() {
     assert_eq!(session.state(), "idle");
 
     // Other users could replace what is in there, or the folder itself.
-    let is_refused = |why: &str| {
-        let output = session.ztt(&["daemon"]);
-        assert!(String::from_utf8_lossy(&output.stderr).contains(why));
+    let says = |command: &str, why: &str| {
+        let output = session.ztt(&[command]);
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains(why), "{command}: {error}");
     };
+    let is_refused = |why: &str| says("daemon", why);
     let folder = session.folder.join("ztt");
     for path in [&folder, &session.folder] {
         fs::set_permissions(path, fs::Permissions::from_mode(0o750)).unwrap();
         is_refused("for you alone");
+        // So it could also be the daemon of somebody else.
+        says("history", "for you alone");
         fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
     }
     is_refused("already running");
@@ -368,6 +385,22 @@ fn other_programs_cannot_read_the_memory() {
     // The kernel also makes no core dump of such a process.
     let error = fs::read(proc.join("environ")).unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+
+    // Nor that of a command which waits, and may have the history.
+    let mut follower = ztt(&session.folder, &["status", "--follow"]);
+    let mut follower = follower.stdout(Stdio::piped()).spawn().unwrap();
+    let mut first = [0];
+    follower
+        .stdout
+        .as_mut()
+        .unwrap()
+        .read_exact(&mut first)
+        .unwrap();
+    let proc = Path::new("/proc").join(follower.id().to_string());
+    let error = fs::read(proc.join("environ")).unwrap_err();
+    follower.kill().unwrap();
+    follower.wait().unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
 }
 
 #[test]
@@ -386,8 +419,8 @@ fn bad_requests_do_no_harm() {
     let mut huge = vec![b'x'; 1 << 20];
     huge.push(b'\n');
     assert_eq!(session.send(&huge), "");
-    // Slow ones, more than there is room for, delay the others only until they are late.
-    let slow: Vec<_> = (0..40)
+    // Slow ones, far more than there is room for, do not delay the others.
+    let slow: Vec<_> = (0..100)
         .map(|_| {
             let mut stream = session.connect();
             stream.write_all(b"\"sta").unwrap();
@@ -396,7 +429,7 @@ fn bad_requests_do_no_harm() {
         .collect();
     let start = Instant::now();
     assert_eq!(session.state(), "idle");
-    assert!(start.elapsed() < Duration::from_millis(3500));
+    assert!(start.elapsed() < Duration::from_secs(1));
     for mut stream in slow {
         let _ = stream.read_to_end(&mut Vec::new());
     }

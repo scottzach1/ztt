@@ -3,8 +3,10 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+use rustix::process::getuid;
 use ztt_core::config::Config;
 
 fn variable(name: &str) -> Option<OsString> {
@@ -58,6 +60,16 @@ pub fn compositor() -> Result<PathBuf, String> {
 
 pub fn config() -> Result<PathBuf, String> {
     Ok(in_home("XDG_CONFIG_HOME", ".config")?.join("ztt/config.toml"))
+}
+
+/// Fails if others can use the folder, or put another one in its place.
+pub fn check_private(folder: &Path) -> Result<(), String> {
+    let is_private = fs::symlink_metadata(folder).is_ok_and(|found| {
+        found.is_dir() && found.uid() == getuid().as_raw() && found.mode() & 0o077 == 0
+    });
+    is_private
+        .then_some(())
+        .ok_or_else(|| format!("{} is not a folder for you alone", folder.display()))
 }
 
 /// Empty if there is no file.

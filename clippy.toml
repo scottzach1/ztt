@@ -4,6 +4,7 @@ allow-unwrap-in-tests = true
 # The main loop also has to hear `stop` and `cancel`, so it may not wait. Commands and other
 # threads can allow these with a reason.
 disallowed-methods = [
+	{ path = "std::os::unix::net::UnixStream::connect", reason = "blocks the main loop if nobody accepts, use rustix" },
 	{ path = "std::process::Command::output", reason = "blocks the main loop, use spawn" },
 	{ path = "std::process::Command::status", reason = "blocks the main loop, use spawn" },
 	{ path = "std::process::Child::wait", reason = "blocks the main loop, use try_wait" },

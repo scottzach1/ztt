@@ -3,15 +3,16 @@
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsFd, BorrowedFd};
-use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use rustix::event::PollFlags;
-use rustix::process::getuid;
 use ztt_core::event::Client;
 use ztt_core::message::{Command, from_line};
+
+use crate::files::check_private;
 
 const MAX_REQUEST: usize = 8192;
 const MAX_CLIENTS: usize = 32;
@@ -58,15 +59,6 @@ fn check_folder(folder: &Path) -> Result<(), String> {
     }
 }
 
-fn check_private(folder: &Path) -> Result<(), String> {
-    let is_private = fs::symlink_metadata(folder).is_ok_and(|found| {
-        found.is_dir() && found.uid() == getuid().as_raw() && found.mode() & 0o077 == 0
-    });
-    is_private
-        .then_some(())
-        .ok_or_else(|| format!("{} is not a folder for you alone", folder.display()))
-}
-
 impl Socket {
     pub fn bind(path: &Path) -> Result<Self, String> {
         let failed = |error: std::io::Error| format!("{}: {error}", path.display());
@@ -93,7 +85,7 @@ impl Socket {
 
     pub fn fds(&self) -> impl Iterator<Item = (BorrowedFd<'_>, PollFlags)> {
         // Others wait in the kernel's queue until there is room.
-        let listener = (self.commands() < MAX_CLIENTS).then(|| self.listener.as_fd());
+        let listener = self.has_room().then(|| self.listener.as_fd());
         let connections = self.connections.iter().map(|connection| {
             let mut flags = PollFlags::empty();
             flags.set(PollFlags::IN, matches!(connection.stage, Stage::Asking(..)));
@@ -105,6 +97,16 @@ impl Socket {
             .map(|fd| (fd, PollFlags::IN))
             .into_iter()
             .chain(connections)
+    }
+
+    /// One that has not said what it wants can make room.
+    fn has_room(&self) -> bool {
+        self.commands() < MAX_CLIENTS || self.slowest().is_some()
+    }
+
+    fn slowest(&self) -> Option<usize> {
+        let is_asking = |it: &Connection| matches!(it.stage, Stage::Asking(..));
+        self.connections.iter().position(is_asking)
     }
 
     fn commands(&self) -> usize {
@@ -127,20 +129,35 @@ impl Socket {
 
     /// Returns the requests that are complete. Each needs a `reply`.
     pub fn serve(&mut self) -> Vec<(Client, Result<Command, String>)> {
-        while self.commands() < MAX_CLIENTS
-            && let Ok((stream, _)) = self.listener.accept()
-        {
-            if stream.set_nonblocking(true).is_ok() {
-                self.last_client += 1;
-                self.connections.push(Connection {
-                    client: self.last_client,
-                    stream,
-                    stage: Stage::Asking(Vec::new(), Instant::now() + PATIENCE),
-                    unsent: Vec::new(),
-                });
-            }
-        }
         let mut requests = Vec::new();
+        // Not for ever, if somebody connects without end.
+        for _ in 0..MAX_CLIENTS {
+            if !self.has_room() {
+                break;
+            }
+            let Ok((stream, _)) = self.listener.accept() else {
+                break;
+            };
+            if stream.set_nonblocking(true).is_err() {
+                continue;
+            }
+            if self.commands() >= MAX_CLIENTS
+                && let Some(slowest) = self.slowest()
+            {
+                self.connections.remove(slowest);
+            }
+            self.last_client += 1;
+            let mut connection = Connection {
+                client: self.last_client,
+                stream,
+                stage: Stage::Asking(Vec::new(), Instant::now() + PATIENCE),
+                unsent: Vec::new(),
+            };
+            // At once, so that it does not have to make room for the next one.
+            let request = connection.read();
+            requests.extend(request.map(|request| (connection.client, request)));
+            self.connections.push(connection);
+        }
         self.connections.retain_mut(|connection| {
             let request = connection.read();
             requests.extend(request.map(|request| (connection.client, request)));

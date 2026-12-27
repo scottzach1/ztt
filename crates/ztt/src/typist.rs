@@ -4,10 +4,12 @@ use std::io::Write;
 use std::net::Shutdown;
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use rustix::fs::{MemfdFlags, memfd_create};
+use rustix::net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType, socket_with};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
 use wayland_client::protocol::{wl_registry::WlRegistry, wl_seat::WlSeat};
@@ -65,7 +67,7 @@ impl Typist {
     }
 
     pub fn press(&mut self, keys: Vec<Key>) -> Result<(), String> {
-        let stream = UnixStream::connect(files::compositor()?).map_err(|it| it.to_string())?;
+        let stream = connect(&files::compositor()?).map_err(|it| it.to_string())?;
         self.connection = Some(stream.try_clone().map_err(|it| it.to_string())?);
         self.is_cancelled = false;
         // The thread only ends with the daemon.
@@ -88,6 +90,17 @@ impl Typist {
         self.connection = None;
         self.is_cancelled
     }
+}
+
+/// Fails if the compositor has not taken those before it, instead of waiting for that as
+/// `UnixStream` does.
+fn connect(path: &Path) -> std::io::Result<UnixStream> {
+    let flags = SocketFlags::CLOEXEC | SocketFlags::NONBLOCK;
+    let socket = socket_with(AddressFamily::UNIX, SocketType::STREAM, flags, None)?;
+    rustix::net::connect(&socket, &SocketAddrUnix::new(path)?)?;
+    let stream = UnixStream::from(socket);
+    stream.set_nonblocking(false)?;
+    Ok(stream)
 }
 
 struct Globals;

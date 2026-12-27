@@ -6,7 +6,7 @@ use std::process::Child;
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags};
-use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
+use ztt_core::config::Config;
 use ztt_core::event::{Client, Effect, Event, Loaded, Millis, Recorded, Take, Transcript};
 use ztt_core::message::{Answer, Command, Reply, State, to_line};
 use ztt_core::session::Session;
@@ -23,6 +23,7 @@ use crate::{VERSION, files, programs};
 
 /// What the other threads tell the main loop.
 pub enum Message {
+    Config(Client, Result<Config, String>),
     Sound(Take),
     Recorded(Take, Recorded, Vec<f32>),
     Loaded(Loaded),
@@ -55,10 +56,10 @@ impl Drop for Daemon {
 /// Returns when the compositor ends.
 pub fn run() -> Result<(), Failure> {
     refuse_debugging().map_err(Failure::usage)?;
-    protect_memory()?;
     let config = files::read_config().map_err(Failure::usage)?;
     let socket = Socket::bind(&files::socket()?)?;
     let compositor = files::compositor()?;
+    #[allow(clippy::disallowed_methods, reason = "nothing goes on yet")]
     let compositor = UnixStream::connect(&compositor)
         .map_err(|error| format!("{}: {error}", compositor.display()))?;
     let (outbox, inbox) = channel()?;
@@ -94,26 +95,6 @@ fn refuse_debugging() -> Result<(), String> {
     }
 }
 
-/// Nothing that was said may reach the disk, not even if ztt crashes.
-fn protect_memory() -> Result<(), String> {
-    set_dumpable_behavior(DumpableBehavior::NotDumpable)
-        .and_then(|()| {
-            // Also for `parec`, which hears the same but starts dumpable again.
-            let none = Rlimit {
-                current: Some(0),
-                maximum: Some(0),
-            };
-            setrlimit(Resource::Core, none)
-        })
-        .map_err(|error| format!("cannot turn off core dumps: {error}"))?;
-    // The message of a panic can quote a text, and the journal is on disk.
-    std::panic::set_hook(Box::new(|panic| match panic.location() {
-        Some(place) => eprintln!("ztt: crashed at {place}"),
-        None => eprintln!("ztt: crashed"),
-    }));
-    Ok(())
-}
-
 impl Daemon {
     fn now(&self) -> Millis {
         self.since.elapsed().as_millis() as Millis
@@ -143,6 +124,10 @@ impl Daemon {
             .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
         for message in inbox.take() {
             match message {
+                Message::Config(client, config) => {
+                    self.handle(Event::Config(client, config));
+                    self.orb.look(self.session.config().look.clone());
+                }
                 Message::Sound(take) => self.handle(Event::Sound(take)),
                 Message::Recorded(take, recorded, samples) => {
                     // Otherwise it was discarded.
@@ -202,8 +187,13 @@ impl Daemon {
     fn command(&mut self, client: Client, command: Command) {
         match command {
             Command::Reload => {
-                self.handle(Event::Config(client, files::read_config()));
-                self.orb.look(self.session.config().look.clone());
+                // The disk can hang, and `stop` still has to work.
+                let outbox = self.outbox.clone();
+                let read = move || outbox.send(Message::Config(client, files::read_config()));
+                let thread = std::thread::Builder::new().name("config".into());
+                if let Err(error) = thread.spawn(read) {
+                    self.reply(client, Err(format!("cannot read the config: {error}")));
+                }
             }
             Command::Status { follow: true } => match self.socket.follow(client) {
                 Ok(()) => self.handle(Event::Command(client, command)),
