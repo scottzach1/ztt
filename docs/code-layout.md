@@ -17,6 +17,7 @@ crates/core/src/          no Wayland, sockets, files, processes or clock
   catalog.rs              the list of models
   orb.rs                  the pixels of the orb
   look.rs                 its colours, from the config and the desktop
+  volume.rs               how loud an output was, and is while ztt records
 
 crates/ztt/src/
   main.rs                 picks the command or the daemon
@@ -27,6 +28,7 @@ crates/ztt/src/
   daemon.rs               the main loop, carrying out effects
   socket.rs               lock, listener, clients
   recorder.rs             the thread that records
+  volume.rs               the thread that turns down other sound
   engine.rs               transcribe.cpp
   speech.s16              a sentence, to warm up and for the tests
   typist.rs               the virtual keyboard
@@ -118,6 +120,7 @@ them once they are transcribed or discarded.
 | Recorder, during a recording | `poll`: the pipe from `parec`, and the main loop |
 | Engine | Work. It owns the model |
 | Typist | Work. It connects to the compositor for each text |
+| Volume | Work. It runs `pactl`, and waits for it |
 | Orb | `poll`: a new state, the compositor, and the next frame while it is shown |
 
 Threads own their data. They send events through a channel, and then write to an eventfd that

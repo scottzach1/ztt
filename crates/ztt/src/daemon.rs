@@ -18,6 +18,7 @@ use crate::orb::{Loudness, Orb};
 use crate::recorder::Recording;
 use crate::socket::Socket;
 use crate::typist::Typist;
+use crate::volume::Volume;
 use crate::wake::{Inbox, NAP, Outbox, channel, slept, wait};
 use crate::{VERSION, files, programs};
 
@@ -44,6 +45,7 @@ struct Daemon {
     typist: Typist,
     orb: Orb,
     loudness: Loudness,
+    volume: Volume,
     outbox: Outbox<Message>,
     since: Instant,
     slept: Duration,
@@ -79,6 +81,7 @@ pub fn run() -> Result<(), Failure> {
         typist: Typist::start(outbox.clone())?,
         orb: Orb::start(loudness.clone(), look)?,
         loudness,
+        volume: Volume::start()?,
         outbox,
         since: Instant::now(),
         slept: slept(),
@@ -240,6 +243,10 @@ impl Daemon {
                 effects.extend(self.session.handle(event, self.now()));
             }
         }
+        // As long as the microphone is open, which is longer than the session listens.
+        let percent = self.session.config().volume_while_recording;
+        let is_wanted = percent < 100 && !self.recordings.is_empty();
+        self.volume.set(is_wanted.then_some(percent));
     }
 
     /// Returns what came of it, if that is known already.

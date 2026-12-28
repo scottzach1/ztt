@@ -67,6 +67,7 @@ model = "parakeet-unified-en-0.6b"  # or another one from `ztt model list`
 device = "gpu"          # falls back to the CPU, or "cpu" to leave the GPU alone
 microphone = ""         # the name of a PulseAudio source, or the default one
 max_seconds = 120       # a recording ends by itself, at most 600
+volume_while_recording = 100  # of all other sound, in percent. 30 turns it down
 trailing_space = true   # so that the next dictation does not stick to this one
 orb = true              # shows at the bottom of the screen that the microphone is open
 live_text = true        # and what it hears so far, if the model is on the GPU
@@ -97,6 +98,7 @@ font = "sans-serif"     # any name that `fc-match` knows
 | `device` | `"gpu"` | `"gpu"` tries Vulkan and falls back to CPU if unavailable; `"cpu"` avoids touching the GPU. |
 | `microphone` | `""` | PulseAudio/PipeWire source name passed to `parec --device=...`. Empty uses the system default. |
 | `max_seconds` | `120` | Automatic recording cut-off (`1`–`600`). A recording that hits this limit is saved to history and not typed. |
+| `volume_while_recording` | `100` | How loud everything else stays while the microphone is open, in percent of its volume (`0`–`100`). `100` leaves it alone. |
 | `trailing_space` | `true` | Appends a space when typing so consecutive dictations do not run together. History stores text without the trailing space. |
 | `orb` | `true` | Show the floating status pill at the bottom of the focused monitor. |
 | `live_text` | `true` | Show live preview words above the pill while speaking (GPU only; requires `orb = true`). |
@@ -111,6 +113,16 @@ font = "sans-serif"     # any name that `fc-match` knows
 `ztt reload` refuses to run while a dictation is recording, being processed, or while a
 model is loading. If `model` or `device` changed, the daemon swaps models and only replies
 once loading finishes.
+
+### Turning down other sound
+
+With `volume_while_recording = 30`, music, videos and calls play at 30 % of their volume while
+the microphone is open, and then come back. This needs `pactl`, which comes with `parec`.
+
+ztt changes the volume of the default output, such as your speakers, so a volume display shows it
+too. If you change the volume during a recording, yours stays. If ztt crashes or is stopped in the
+middle of one, the volume stays down until ztt starts again. If your headphones are unplugged in
+the middle of one, they get their volume back with the next recording.
 
 ## Models
 

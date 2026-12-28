@@ -22,6 +22,13 @@ pub fn parec(microphone: &str) -> io::Result<Child> {
     command.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()
 }
 
+/// Asks the sound server for something, or tells it. What it prints is always in English.
+pub fn pactl(args: &[&str]) -> io::Result<Child> {
+    let mut command = Command::new("pactl");
+    command.args(args).env("LC_ALL", "C").stdin(Stdio::null());
+    command.stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
+}
+
 /// Downloads into `file`, and shows how far it is. It gives up on more than `size` bytes.
 pub fn curl(url: &str, size: u64, file: File) -> io::Result<Child> {
     let mut command = Command::new("curl");

@@ -15,6 +15,7 @@ mod programs;
 mod recorder;
 mod socket;
 mod typist;
+mod volume;
 mod wake;
 mod window;
 

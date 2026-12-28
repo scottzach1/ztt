@@ -24,6 +24,8 @@ ProtectHome=read-only
 PrivateTmp=disconnected
 RuntimeDirectory=ztt
 RuntimeDirectoryMode=0700
+# So that the next one can put back the volume, if this one ends in the middle of a recording.
+RuntimeDirectoryPreserve=yes
 CacheDirectory=ztt
 CacheDirectoryMode=0700
 Environment=__GL_SHADER_DISK_CACHE_PATH=%C/ztt MESA_SHADER_CACHE_DIR=%C/ztt

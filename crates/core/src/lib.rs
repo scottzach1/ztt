@@ -11,3 +11,4 @@ pub mod message;
 pub mod orb;
 pub mod session;
 pub mod text;
+pub mod volume;

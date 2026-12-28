@@ -54,6 +54,11 @@ pub fn socket() -> Result<PathBuf, String> {
         .join(format!("{}.sock", display()?)))
 }
 
+/// How loud it was before a recording, next to the socket.
+pub fn volume() -> Result<PathBuf, String> {
+    Ok(socket()?.with_extension("volume"))
+}
+
 pub fn compositor() -> Result<PathBuf, String> {
     Ok(runtime_dir()?.join(display()?))
 }

@@ -130,6 +130,14 @@ gone. If the whole daemon is killed, `parec` ends at its next write to the pipe.
 microphone hangs as well, systemd ends it. A read can end inside a sample, so up to three bytes
 are kept for the next read.
 
+**Turning down other sound.** With `volume_while_recording`, a thread sets the volume of the
+default sink with `pactl` when a recording starts, and back once `parec` is gone. It only puts it
+back if it is still what the sink made of that, give or take 2 %, as otherwise the user has changed
+it. Before it changes anything, it writes both volumes to `$WAYLAND_DISPLAY.volume` next to the
+socket. The next daemon reads that after a crash or a SIGTERM, so systemd has to keep the folder.
+ztt changes the output and not each program, so that sound that starts meanwhile is quiet too, and
+there is only one volume to put back.
+
 Two minutes of sound take 7.7 MB of memory, and ten minutes 38 MB.
 
 ## Transcribing
@@ -328,8 +336,8 @@ the service, once it has told systemd about `$WAYLAND_DISPLAY`. The
 **Ending.** The daemon keeps one idle connection to the compositor and exits without an error
 when it closes. Logging out therefore frees the GPU and forgets the history. The service has
 `Restart=on-failure`, so it only comes back after a crash or a transcription that hung. SIGTERM
-simply ends the daemon: everything is in memory, and systemd ends `parec` and removes the folder.
-Without systemd, the next daemon replaces the socket if its lock is free.
+simply ends the daemon: everything is in memory, and systemd ends `parec`. The next daemon
+replaces the socket that is left if its lock is free.
 
 ## Dependencies
 
@@ -343,7 +351,7 @@ Without systemd, the next daemon replaces the socket if its lock is free.
 | `sha2` | Checksums of models |
 
 There is no async runtime and no HTTP library. ztt runs these programs: `parec`, and when needed
-`curl`, `wl-copy`, `notify-send`, `fc-match`, `busctl` and the menu.
+`pactl`, `curl`, `wl-copy`, `notify-send`, `fc-match`, `busctl` and the menu.
 
 ## Testing
 

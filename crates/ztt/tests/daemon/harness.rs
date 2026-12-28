@@ -18,6 +18,20 @@ while head -c 3200 /dev/zero; do sleep 0.05; done";
 pub const SILENT: &str = "exec sleep 60";
 pub const MISSING: &str = "echo 'No such device' >&2; exit 1";
 
+/// One output with two channels, and 16 steps from silent to 100 %.
+pub const LOUD: &str = "61440 32768\n";
+const PACTL: &str = r#"echo >"$TEST/asked"
+[ ! -e "$TEST/unplugged" ] || exit 1
+case "$1 $2" in
+"get-default-sink ") echo speakers ;;
+"get-sink-volume speakers")
+	read -r left right <"$TEST/volume"
+	echo "Volume: front-left: $left /  50% / -1.00 dB,   front-right: $right / 25% / -9.00 dB" ;;
+"set-sink-volume speakers")
+	echo "$(($3 / 4096 * 4096)) $(($4 / 4096 * 4096))" >"$TEST/volume" ;;
+*) exit 1 ;;
+esac"#;
+
 pub const CONFIG: &str = "model = \"small\"\ndevice = \"cpu\"\n";
 
 pub struct Session {
@@ -92,6 +106,8 @@ impl Session {
             &folder.join("bin/notify-send"),
             "echo \"$*\" >>\"$TEST/notifications\"",
         );
+        write_program(&folder.join("bin/pactl"), PACTL);
+        fs::write(folder.join("volume"), LOUD).unwrap();
         fs::write(folder.join("speech"), speech()).unwrap();
         fs::write(folder.join("ztt/config.toml"), config).unwrap();
         fs::create_dir(folder.join("ztt/models")).unwrap();

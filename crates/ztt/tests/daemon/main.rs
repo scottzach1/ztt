@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use harness::{CONFIG, MISSING, SILENT, Session, WORKING, wait_for, write_program, ztt};
+use harness::{CONFIG, LOUD, MISSING, SILENT, Session, WORKING, wait_for, write_program, ztt};
 
 /// What `ztt status --follow` sends.
 const FOLLOW: &[u8] = b"{\"status\":{\"follow\":true}}\n";
@@ -309,6 +309,92 @@ fn the_microphone_closes_when_the_daemon_is_killed() {
     session.daemon = ztt(&session.folder, &["daemon"]).spawn().unwrap();
     session.wait_until_ready();
     session.wait_for_state("idle");
+}
+
+#[test]
+fn turns_down_the_volume_while_it_records() {
+    // 30 %, in the steps that this output has.
+    let quiet = "16384 8192\n";
+    let config = format!("{CONFIG}volume_while_recording = 30\n");
+    let mut session = Session::with_config(WORKING, &config);
+    session.wait_for_state("idle");
+    let is = |session: &Session, volume| wait_for(volume, || session.read("volume") == volume);
+    assert_eq!(session.read("volume"), LOUD);
+    for end in ["stop", "cancel", "finish"] {
+        session.start();
+        is(&session, quiet);
+        session.run(end);
+        is(&session, LOUD);
+        session.wait_for_state("idle");
+        std::thread::sleep(Duration::from_millis(600));
+    }
+
+    // Somebody else changed it.
+    session.start();
+    is(&session, quiet);
+    fs::write(session.folder.join("volume"), "25000 12000\n").unwrap();
+    session.run("cancel");
+    wait_for("end of it", || {
+        session.read("ztt/wayland-test.volume").is_empty()
+    });
+    assert_eq!(session.read("volume"), "25000 12000\n");
+    fs::write(session.folder.join("volume"), LOUD).unwrap();
+    std::thread::sleep(Duration::from_millis(600));
+
+    // It is unplugged, and there again for the next recording.
+    session.start();
+    is(&session, quiet);
+    fs::write(session.folder.join("unplugged"), "").unwrap();
+    session.run("cancel");
+    std::thread::sleep(Duration::from_millis(600));
+    fs::remove_file(session.folder.join("unplugged")).unwrap();
+    session.start();
+    is(&session, quiet);
+    session.run("cancel");
+    is(&session, LOUD);
+    std::thread::sleep(Duration::from_millis(600));
+
+    // The next daemon puts it back.
+    session.start();
+    is(&session, quiet);
+    session.daemon.kill().unwrap();
+    session.daemon.wait().unwrap();
+    assert_eq!(session.read("volume"), quiet);
+    session.daemon = ztt(&session.folder, &["daemon"]).spawn().unwrap();
+    session.wait_until_ready();
+    is(&session, LOUD);
+    session.wait_for_state("idle");
+
+    // So does this one when it ends by itself.
+    session.start();
+    is(&session, quiet);
+    session.end_compositor();
+    assert_eq!(session.daemon.wait().unwrap().code(), Some(0));
+    assert_eq!(session.read("volume"), LOUD);
+}
+
+#[test]
+fn a_sound_server_that_hangs_keeps_nobody_waiting() {
+    let config = format!("{CONFIG}volume_while_recording = 30\n");
+    let mut session = Session::with_config(WORKING, &config);
+    session.wait_for_state("idle");
+    write_program(&session.folder.join("bin/pactl"), "exec sleep 60");
+    session.start();
+    let stopped = Instant::now();
+    session.run("cancel");
+    wait_for("closed microphone", || session.microphones() == (1, 0));
+    assert!(stopped.elapsed() < Duration::from_secs(1));
+    session.end_compositor();
+    assert_eq!(session.daemon.wait().unwrap().code(), Some(0));
+}
+
+#[test]
+fn leaves_the_volume_alone_by_default() {
+    let session = Session::new(WORKING);
+    session.start();
+    session.run("cancel");
+    session.wait_for_state("idle");
+    assert!(!session.folder.join("asked").exists());
 }
 
 #[test]

@@ -36,6 +36,7 @@ For the full list of commands and configuration options, see [docs/usage.md](usa
   through a dmenu-style menu (`ztt pick`) or CLI commands.
 - **Exchangeable models:** list, download (with pinned revisions and SHA-256 verification),
   and switch between Parakeet, Cohere, Whisper, or local GGUF models.
+- **Quieter surroundings:** optionally turns down other sound while recording.
 - **Status pill (orb):** floating layer-shell indicator showing when the microphone is
   open, with GPU live preview captions and desktop theme/font matching.
 

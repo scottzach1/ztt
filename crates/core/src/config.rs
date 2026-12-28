@@ -25,6 +25,8 @@ pub struct Config {
     /// The name of a PulseAudio source, or empty for the default one.
     pub microphone: String,
     pub max_seconds: u32,
+    /// Of what the computer plays, in percent of what it was.
+    pub volume_while_recording: u32,
     pub trailing_space: bool,
     /// Show on the screen that the microphone is open.
     pub orb: bool,
@@ -47,6 +49,7 @@ impl Default for Config {
             device: Device::Gpu,
             microphone: String::new(),
             max_seconds: 120,
+            volume_while_recording: 100,
             trailing_space: true,
             orb: true,
             live_text: true,
@@ -72,6 +75,9 @@ impl Config {
         check_model_name(&self.model)?;
         if !(1..=600).contains(&self.max_seconds) {
             return Err("max_seconds must be from 1 to 600".into());
+        }
+        if self.volume_while_recording > 100 {
+            return Err("volume_while_recording must be from 0 to 100".into());
         }
         if self.history > 500 {
             return Err("history can be at most 500".into());
@@ -194,6 +200,8 @@ mod tests {
             "max_seconds = 0",
             "max_seconds = 601",
             "max_seconds = -1",
+            "volume_while_recording = 101",
+            "volume_while_recording = -1",
             "history = 501",
             "menu = []",
             "microphone = \"a\\nb\"",
