@@ -49,7 +49,7 @@ services, browser extensions, or bloated desktop apps—similar in spirit to Blu
 
 ## Status and known limits
 
-ztt is at version 0.1.0. It works and has just entered daily use by its author on a single
+ztt is at version 0.2.0. It works and has just entered daily use by its author on a single
 machine (Arch Linux, x86-64, [river](https://codeberg.org/river/river) 0.5.2 with
 [zbspwm](https://github.com/scottzach1/zbspwm), NVIDIA RTX 3080).
 
@@ -191,8 +191,7 @@ load it.
    lock_cmd = timeout 1 ztt finish; pidof hyprlock || hyprlock
    ```
 
-   `timeout 1` guarantees the screen still locks even if ztt is unresponsive. The release
-   v0.1.0 only has `ztt cancel`, which throws the recording away.
+   `timeout 1` guarantees the screen still locks even if ztt is unresponsive.
 
 ### Updating
 

@@ -2,7 +2,7 @@
 # Builds the released version of ztt with `makepkg -si`.
 
 pkgname=ztt
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Local Wayland dictation tool that types at your cursor"
 arch=(x86_64)
