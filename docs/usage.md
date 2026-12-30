@@ -67,7 +67,7 @@ model = "parakeet-unified-en-0.6b"  # or another one from `ztt model list`
 device = "gpu"          # falls back to the CPU, or "cpu" to leave the GPU alone
 microphone = ""         # the name of a PulseAudio source, or the default one
 max_seconds = 120       # a recording ends by itself, at most 600
-volume_while_recording = 100  # of all other sound, in percent. 30 turns it down
+volume_while_recording = 100  # of all other sound, in percent. 60 turns it down
 trailing_space = true   # so that the next dictation does not stick to this one
 orb = true              # shows at the bottom of the screen that the microphone is open
 live_text = true        # and what it hears so far, if the model is on the GPU
@@ -116,8 +116,11 @@ once loading finishes.
 
 ### Turning down other sound
 
-With `volume_while_recording = 30`, music, videos and calls play at 30 % of their volume while
+With `volume_while_recording = 60`, music, videos and calls play at 60 % of their volume while
 the microphone is open, and then come back. This needs `pactl`, which comes with `parec`.
+
+The percentages are those of PulseAudio, where a small step makes a big difference: 70 is about
+9 dB quieter, 60 is 13 dB, 50 is 18 dB, and 30 is 31 dB, which can sound like silence.
 
 ztt changes the volume of the default output, such as your speakers, so a volume display shows it
 too. If you change the volume during a recording, yours stays. If ztt crashes or is stopped in the

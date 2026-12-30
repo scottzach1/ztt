@@ -37,7 +37,7 @@ services, browser extensions, or bloated desktop apps—similar in spirit to Blu
 - **Exchangeable models and custom words.** Switch between Parakeet, Cohere, Whisper, or
   your own GGUF models without recompiling. Add domain jargon to `vocabulary` and fix
   recurring misrecognitions with `[replacements]`.
-- **Quieter surroundings, if you like.** Set `volume_while_recording = 30` to turn down music
+- **Quieter surroundings, if you like.** Set `volume_while_recording = 60` to turn down music
   and other sound while the microphone is open.
 - **In-memory history and picker.** Recent dictations (50 by default) stay in RAM so you
   can re-type or copy them later, and vanish on logout, reboot, or restart. `ztt pick`
