@@ -135,7 +135,8 @@ the speakers play. It does the same with a running recording if the microphone i
 `--verbose`, `parec` prints which device it got, and when that changes, so ztt ends the recording
 before it takes any of that sound, or as soon as it hears of the change. The same messages tell a
 missing microphone from a missing sound server. A monitor is fine if `microphone` in the config
-names it.
+names it. This was only tried with PulseAudio. If PipeWire gives nothing instead of a monitor, the
+recording fails after three seconds without sound.
 
 **Turning down other sound.** With `volume_while_recording`, a thread sets the volume of the
 default sink with `pactl` when a recording starts, and back once `parec` is gone. It only puts it

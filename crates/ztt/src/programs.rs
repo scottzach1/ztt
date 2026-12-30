@@ -19,6 +19,11 @@ pub fn parec(microphone: &str) -> io::Result<Child> {
         "--verbose",
     ]);
     command.env("LC_ALL", "C").stderr(Stdio::piped());
+    // They change what it writes, or send it elsewhere.
+    let variables = std::env::vars_os().map(|(name, _)| name);
+    for name in variables.filter(|it| it.as_encoded_bytes().starts_with(b"PULSE_LOG")) {
+        command.env_remove(name);
+    }
     if !microphone.is_empty() {
         command.arg(format!("--device={microphone}"));
     }

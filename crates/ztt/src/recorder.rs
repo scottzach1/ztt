@@ -105,7 +105,7 @@ fn record(
     });
     let end = end.unwrap_or_else(|error| {
         eprintln!("ztt: cannot record with parec: {error}");
-        // Only starting it gives this error.
+        // `NotFound` only comes from starting it.
         End::ByItself(match error.kind() {
             ErrorKind::NotFound => Notice::NoParec,
             _ => Notice::NoSound,
@@ -157,7 +157,7 @@ impl Messages {
     }
 
     fn end(&self) -> End {
-        eprintln!("ztt: the recording ended: {}", self.report.last());
+        eprintln!("ztt: the recording ended. parec: {:?}", self.report.last());
         End::ByItself(self.report.trouble().unwrap_or(Notice::NoSound))
     }
 }
