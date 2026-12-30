@@ -41,8 +41,8 @@ pub struct Transcript {
 pub struct Recorded {
     /// How much there was before `StopRecording`.
     pub sound: Millis,
-    /// Without having been asked to stop.
-    pub by_itself: bool,
+    /// If it ended without having been asked to stop: why nothing can be heard.
+    pub failed: Option<Notice>,
 }
 
 /// What the engine has after it tried to load a model.
@@ -90,6 +90,11 @@ pub enum Effect {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notice {
     NoSound,
+    NoMicrophone,
+    /// The one in the config.
+    MicrophoneMissing,
+    NoSoundServer,
+    NoParec,
     Busy,
     NoModel,
     TooLong,
@@ -107,6 +112,12 @@ impl Notice {
     pub fn message(self) -> &'static str {
         match self {
             Self::NoSound => "The microphone gives no sound.",
+            Self::NoMicrophone => "No microphone was found. Is it plugged in?",
+            Self::MicrophoneMissing => {
+                "The microphone in the config was not found. Is it plugged in?"
+            }
+            Self::NoSoundServer => "The sound server cannot be reached.",
+            Self::NoParec => "`parec` is not installed, so ztt cannot record.",
             Self::Busy => "Still working on the last two dictations.",
             Self::NoModel => "There is no model. Run `ztt status` to see why.",
             Self::TooLong => "The dictation was too long to be typed. It is in the history.",

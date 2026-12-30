@@ -17,6 +17,7 @@ crates/core/src/          no Wayland, sockets, files, processes or clock
   catalog.rs              the list of models
   orb.rs                  the pixels of the orb
   look.rs                 its colours, from the config and the desktop
+  microphone.rs           why there is no microphone, from what parec says
   volume.rs               how loud an output was, and is while ztt records
 
 crates/ztt/src/
@@ -117,7 +118,7 @@ them once they are transcribed or discarded.
 | Thread | Waits for |
 |---|---|
 | Main | `poll`: the listener, clients, the compositor's connection, and a wake-up from the others, until `Session::deadline` |
-| Recorder, during a recording | `poll`: the pipe from `parec`, and the main loop |
+| Recorder, during a recording | `poll`: the two pipes from `parec`, and the main loop |
 | Engine | Work. It owns the model |
 | Typist | Work. It connects to the compositor for each text |
 | Volume | Work. It runs `pactl`, and waits for it |

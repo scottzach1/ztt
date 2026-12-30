@@ -122,13 +122,20 @@ PipeWire. ztt runs it as a process instead of using the library because a proces
 killed, even when a microphone hangs, and needs no `unsafe` code.
 
 ```
-parec --raw --format=float32le --rate=16000 --channels=1 --latency-msec=20 --client-name=ztt [--device=NAME]
+parec --raw --format=float32le --rate=16000 --channels=1 --latency-msec=20 --client-name=ztt --verbose [--device=NAME]
 ```
 
-The recorder polls that pipe and one from the main loop, and gives up when the main loop is
-gone. If the whole daemon is killed, `parec` ends at its next write to the pipe. If the
+The recorder polls both pipes of `parec` and one from the main loop, and gives up when the main
+loop is gone. If the whole daemon is killed, `parec` ends at its next write to the pipe. If the
 microphone hangs as well, systemd ends it. A read can end inside a sample, so up to three bytes
 are kept for the next read.
+
+**Without a microphone,** PulseAudio gives ztt the monitor of an output instead, which hears what
+the speakers play. It does the same with a running recording if the microphone is unplugged. With
+`--verbose`, `parec` prints which device it got, and when that changes, so ztt ends the recording
+before it takes any of that sound, or as soon as it hears of the change. The same messages tell a
+missing microphone from a missing sound server. A monitor is fine if `microphone` in the config
+names it.
 
 **Turning down other sound.** With `volume_while_recording`, a thread sets the volume of the
 default sink with `pactl` when a recording starts, and back once `parec` is gone. It only puts it
@@ -380,6 +387,7 @@ Taken in December 2026 on a Ryzen 5900X and an RTX 3080, with river 0.5.2 and a 
 | Sending modifiers is enough for the keymap, without pressing Shift | The same |
 | The bars are bright while the microphone is open, and gone afterwards | `dev/headless.sh`, and pictures at scale 1 and 2 |
 | `parec` ends when nothing reads its pipe | It took 15 ms |
+| Without a microphone, or when it is unplugged, PulseAudio 17 records the monitor of the output | A private PulseAudio server with outputs and microphones that go nowhere |
 | The C920 gives its first samples after 0.20 to 0.27 s, or 0.01 s if it was open a second before | Timed `parec` three times |
 | The service can only create its socket in a `RuntimeDirectory` | `systemd-run --user` |
 | The model runs on the GPU without network and with a read-only home folder | `systemd-run --user` with the settings in [security](security.md) |

@@ -1,13 +1,14 @@
 //! Records from the microphone, with one thread and one `parec` for each dictation.
 
 use std::io::{self, ErrorKind, PipeReader, PipeWriter, Read, Write};
-use std::process::Child;
+use std::process::{Child, ChildStderr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags};
-use ztt_core::event::{Millis, Recorded, Take};
+use ztt_core::event::{Millis, Notice, Recorded, Take};
+use ztt_core::microphone::Report;
 
 use crate::daemon::Message;
 use crate::orb::Loudness;
@@ -90,34 +91,34 @@ fn record(
     outbox: &Outbox<Message>,
     mut sound: Sound,
 ) {
-    let failed = |error: io::Error| eprintln!("ztt: cannot record with parec: {error}");
-    let mut parec = match programs::parec(microphone) {
-        Ok(child) => Some(Parec(child)),
-        Err(error) => {
-            failed(error);
-            None
-        }
-    };
-    let end = match parec.as_mut().and_then(|parec| parec.0.stdout.take()) {
-        Some(pipe) => listen(pipe, stop, &mut sound, || {
+    let end = programs::parec(microphone).and_then(|child| {
+        // The microphone closes before anyone hears that the recording is over.
+        let mut parec = Parec(child);
+        let pipe = parec.0.stdout.take().ok_or(ErrorKind::BrokenPipe)?;
+        let messages = Messages {
+            pipe: parec.0.stderr.take(),
+            report: Report::new(microphone),
+        };
+        listen(pipe, messages, stop, &mut sound, || {
             outbox.send(Message::Sound(take));
-        }),
-        None => Ok(End::ByItself),
-    };
-    let end = end.unwrap_or_else(|error| {
-        failed(error);
-        End::ByItself
+        })
     });
-    // The microphone closes before anyone hears that the recording is over.
-    drop(parec);
-    let (before, by_itself) = match end {
-        End::Stopped(before) => (before, false),
-        End::ByItself => (sound.samples.with(|it| it.len()), true),
+    let end = end.unwrap_or_else(|error| {
+        eprintln!("ztt: cannot record with parec: {error}");
+        // Only starting it gives this error.
+        End::ByItself(match error.kind() {
+            ErrorKind::NotFound => Notice::NoParec,
+            _ => Notice::NoSound,
+        })
+    });
+    let (before, failed) = match end {
+        End::Stopped(before) => (before, None),
+        End::ByItself(why) => (sound.samples.with(|it| it.len()), Some(why)),
         End::Discarded => return,
     };
     let recorded = Recorded {
         sound: (before / SAMPLES_PER_MILLI) as Millis,
-        by_itself,
+        failed,
     };
     outbox.send(Message::Recorded(
         take,
@@ -129,13 +130,42 @@ fn record(
 enum End {
     /// With the number of samples until then.
     Stopped(usize),
-    ByItself,
+    ByItself(Notice),
     Discarded,
+}
+
+/// What `parec` says while it records.
+struct Messages {
+    /// None once it is closed.
+    pipe: Option<ChildStderr>,
+    report: Report,
+}
+
+impl Messages {
+    fn read(&mut self) -> io::Result<()> {
+        let Some(pipe) = &mut self.pipe else {
+            return Ok(());
+        };
+        let mut buffer = [0; 8192];
+        match pipe.read(&mut buffer) {
+            Ok(0) => self.pipe = None,
+            Ok(count) => self.report.add(&buffer[..count]),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+        Ok(())
+    }
+
+    fn end(&self) -> End {
+        eprintln!("ztt: the recording ended: {}", self.report.last());
+        End::ByItself(self.report.trouble().unwrap_or(Notice::NoSound))
+    }
 }
 
 /// Collects samples until something ends it.
 fn listen(
     mut pipe: impl Read + std::os::fd::AsFd,
+    mut messages: Messages,
     mut stop: PipeReader,
     sound: &mut Sound,
     first: impl FnOnce(),
@@ -149,12 +179,20 @@ fn listen(
         {
             return Ok(End::Stopped(before));
         }
-        let mut fds = [
+        let mut fds = vec![
             PollFd::new(&pipe, PollFlags::IN),
             PollFd::new(&stop, PollFlags::IN),
         ];
+        // Last, so that it is not too early for the reason if the sound has ended.
+        fds.extend(
+            messages
+                .pipe
+                .iter()
+                .map(|it| PollFd::new(it, PollFlags::IN)),
+        );
         wait(&mut fds, stopped.map(|(_, until)| until))?;
-        let [has_sound, has_order] = fds.map(|fd| !fd.revents().is_empty());
+        let is_ready = |at: usize| fds.get(at).is_some_and(|fd| !fd.revents().is_empty());
+        let (has_sound, has_order, has_message) = (is_ready(0), is_ready(1), is_ready(2));
         if has_order {
             match stop.read(&mut [0]) {
                 Ok(0) => return Ok(End::Discarded),
@@ -163,10 +201,21 @@ fn listen(
                 Err(error) => return Err(error),
             }
         }
+        // Before the sound, which may not come from a microphone.
+        if has_message {
+            messages.read()?;
+            if messages.report.trouble().is_some() {
+                return Ok(
+                    stopped.map_or_else(|| messages.end(), |(before, _)| End::Stopped(before))
+                );
+            }
+        }
         if has_sound {
             match pipe.read(&mut buffer) {
                 Ok(0) => {
-                    return Ok(stopped.map_or(End::ByItself, |(before, _)| End::Stopped(before)));
+                    return Ok(
+                        stopped.map_or_else(|| messages.end(), |(before, _)| End::Stopped(before))
+                    );
                 }
                 Ok(count) => {
                     sound.add(&buffer[..count]);

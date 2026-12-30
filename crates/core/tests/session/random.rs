@@ -1,7 +1,7 @@
 //! Any order of events keeps the promises of docs/architecture.md.
 
 use ztt_core::config::Config;
-use ztt_core::event::{Effect, Event, Loaded, Recorded, Transcript};
+use ztt_core::event::{Effect, Event, Loaded, Notice, Recorded, Transcript};
 use ztt_core::message::{Command, State};
 
 use crate::harness::{Test, complete, model};
@@ -89,7 +89,7 @@ impl World {
             self.unstopped.clear();
             let recorded = Recorded {
                 sound: pick(400),
-                by_itself: pick(4) == 0,
+                failed: (pick(4) == 0).then_some(Notice::NoMicrophone),
             };
             Some(Event::Recorded(take, recorded))
         } else if std::mem::take(&mut self.transcribing) {

@@ -52,7 +52,7 @@ pub fn complete(text: &str) -> Transcript {
 
 pub const ENOUGH: Recorded = Recorded {
     sound: 1000,
-    by_itself: false,
+    failed: None,
 };
 
 impl Test {

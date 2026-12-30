@@ -239,7 +239,7 @@ fn an_accident_is_thrown_away() {
     test.after(80, Command::Stop);
     let short = Recorded {
         sound: 199,
-        by_itself: false,
+        failed: None,
     };
     assert_eq!(test.event(Event::Recorded(1, short)), [Effect::Discard(1)]);
     assert_eq!(test.state(), State::Idle);
@@ -379,18 +379,18 @@ fn a_microphone_that_goes_away() {
     test.does(Command::Start);
     let nothing = Recorded {
         sound: 0,
-        by_itself: true,
+        failed: Some(Notice::NoMicrophone),
     };
     assert_eq!(
         test.event(Event::Recorded(1, nothing)),
-        [Effect::Discard(1), Effect::Notify(Notice::NoSound)]
+        [Effect::Discard(1), Effect::Notify(Notice::NoMicrophone)]
     );
     assert_eq!(test.after(25, Command::Start), []);
 
     assert_eq!(test.after(500, Command::Start), [Effect::Record(2)]);
     let some = Recorded {
         sound: 900,
-        by_itself: true,
+        failed: Some(Notice::NoMicrophone),
     };
     assert_eq!(
         test.event(Event::Recorded(2, some)),

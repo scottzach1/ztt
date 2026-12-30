@@ -16,7 +16,19 @@ pub const WORKING: &str = "cat \"$TEST/speech\"
 while head -c 3200 /dev/zero; do sleep 0.05; done";
 /// `exec`, so that there is only one process.
 pub const SILENT: &str = "exec sleep 60";
-pub const MISSING: &str = "echo 'No such device' >&2; exit 1";
+pub const MISSING: &str = "echo 'Stream error: No such entity' >&2; exit 1";
+/// PulseAudio gives this one to those who want a microphone if there is none.
+pub const SPEAKERS: &str =
+    "echo 'Connected to device speakers.monitor (index: 0, suspended: no).' >&2
+while head -c 3200 /dev/zero; do sleep 0.05; done";
+/// Another one takes its place once the file exists.
+pub const UNPLUGGED: &str = "echo 'Connected to device mic (index: 1, suspended: no).' >&2
+cat \"$TEST/speech\"
+while head -c 3200 /dev/zero; do
+	[ ! -e \"$TEST/unplugged\" ] ||
+		echo 'Stream moved to device speakers.monitor (0, not suspended).' >&2
+	sleep 0.05
+done";
 
 /// One output with two channels, and 16 steps from silent to 100 %.
 pub const LOUD: &str = "61440 32768\n";

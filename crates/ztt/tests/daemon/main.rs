@@ -17,7 +17,10 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use harness::{CONFIG, LOUD, MISSING, SILENT, Session, WORKING, wait_for, write_program, ztt};
+use harness::{
+    CONFIG, LOUD, MISSING, SILENT, SPEAKERS, Session, UNPLUGGED, WORKING, wait_for, write_program,
+    ztt,
+};
 
 /// What `ztt status --follow` sends.
 const FOLLOW: &[u8] = b"{\"status\":{\"follow\":true}}\n";
@@ -274,10 +277,57 @@ fn reports_a_microphone_that_is_missing() {
     let session = Session::new(MISSING);
     session.run("start");
     wait_for("notification", || {
-        session.read("notifications").contains("no sound")
+        session
+            .read("notifications")
+            .contains("No microphone was found")
     });
     assert_eq!(session.state(), "idle");
     assert_eq!(session.microphones(), (1, 0));
+
+    session.configure(&format!("{CONFIG}microphone = \"mic\""));
+    session.run("reload");
+    // Not a hotkey that is still held.
+    std::thread::sleep(Duration::from_millis(600));
+    session.run("start");
+    wait_for("notification", || {
+        session.read("notifications").contains("in the config")
+    });
+
+    // Not removed, as the real one would run then.
+    let refused = "echo 'Connection failure: Connection refused' >&2; exit 1";
+    write_program(&session.folder.join("bin/parec"), refused);
+    std::thread::sleep(Duration::from_millis(600));
+    session.run("start");
+    wait_for("notification", || {
+        session.read("notifications").contains("cannot be reached")
+    });
+    assert_eq!(session.state(), "idle");
+}
+
+#[test]
+fn does_not_record_what_the_speakers_play() {
+    let session = Session::new(SPEAKERS);
+    session.run("start");
+    wait_for("notification", || {
+        session
+            .read("notifications")
+            .contains("No microphone was found")
+    });
+    assert_eq!(session.state(), "idle");
+    wait_for("closed microphone", || session.microphones() == (1, 0));
+    assert_eq!(session.prints(&["history"]), "");
+}
+
+#[test]
+fn keeps_what_it_heard_until_the_microphone_was_unplugged() {
+    let session = Session::new(UNPLUGGED);
+    session.start();
+    fs::write(session.folder.join("unplugged"), "").unwrap();
+    wait_for("notification", || {
+        session.read("notifications").contains("stopped by itself")
+    });
+    assert_ne!(session.prints(&["history"]), "");
+    wait_for("closed microphone", || session.microphones() == (1, 0));
 }
 
 #[test]

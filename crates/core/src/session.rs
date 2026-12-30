@@ -511,14 +511,15 @@ impl Session {
             return;
         };
         let mut ended = recording.ended;
-        if recorded.by_itself && !recording.stopping {
+        let failed = recorded.failed.filter(|_| !recording.stopping);
+        if failed.is_some() {
             self.expect_held_key(now);
             ended = Some(Notice::MicrophoneLost);
         }
         if recorded.sound < ACCIDENT {
             effects.push(Effect::Discard(take));
             if ended.is_some_and(|why| why != Notice::Finished) {
-                effects.push(Effect::Notify(Notice::NoSound));
+                effects.push(Effect::Notify(failed.unwrap_or(Notice::NoSound)));
             }
             return;
         }

@@ -256,6 +256,13 @@ in a bug report.
 - **Running on CPU despite `device = "gpu"`** — Check the `problem` field in `ztt status`.
   Common causes are a missing Vulkan driver, building with `dev/install.sh --cpu`, or
   the GPU being out of memory.
+- **"No microphone was found."** — Plug one in, and check that `pactl get-default-source` prints
+  it. If that name ends in `.monitor`, it is what your speakers play, which ztt does not record
+  unless you put the name into `microphone` in `config.toml`.
+- **"The microphone in the config was not found."** — Plug it in, or change `microphone` in
+  `config.toml` and run `ztt reload`.
+- **"The sound server cannot be reached."** — Check that PulseAudio or `pipewire-pulse` runs, for
+  example with `pactl info`.
 - **Wrong microphone or "The microphone gives no sound."** — List PulseAudio/PipeWire
   sources with `pactl list short sources`, copy the desired source name into `microphone`
   in `config.toml`, and run `ztt reload`.

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags};
 use ztt_core::config::Config;
-use ztt_core::event::{Client, Effect, Event, Loaded, Millis, Recorded, Take, Transcript};
+use ztt_core::event::{Client, Effect, Event, Loaded, Millis, Notice, Recorded, Take, Transcript};
 use ztt_core::message::{Answer, Command, Reply, State, to_line};
 use ztt_core::session::Session;
 use ztt_core::text::clean;
@@ -262,7 +262,7 @@ impl Daemon {
                         eprintln!("ztt: cannot record: {error}");
                         let nothing = Recorded {
                             sound: 0,
-                            by_itself: true,
+                            failed: Some(Notice::NoSound),
                         };
                         return Some(Event::Recorded(take, nothing));
                     }

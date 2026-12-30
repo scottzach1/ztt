@@ -5,7 +5,8 @@ use std::fs::File;
 use std::io;
 use std::process::{Child, Command, Stdio};
 
-/// Writes what the microphone hears to a pipe, as 16000 `f32` a second.
+/// Writes what the microphone hears to a pipe, as 16000 `f32` a second. To another one it
+/// writes, always in English, which microphone that is.
 pub fn parec(microphone: &str) -> io::Result<Child> {
     let mut command = Command::new("parec");
     command.args([
@@ -15,7 +16,9 @@ pub fn parec(microphone: &str) -> io::Result<Child> {
         "--channels=1",
         "--latency-msec=20",
         "--client-name=ztt",
+        "--verbose",
     ]);
+    command.env("LC_ALL", "C").stderr(Stdio::piped());
     if !microphone.is_empty() {
         command.arg(format!("--device={microphone}"));
     }
